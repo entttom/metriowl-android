@@ -1,37 +1,37 @@
 # MetriOwl for Android
 
-The companion app for teams that use [MetriOwl](https://metriowl.com): answer reviews and support conversations,
-approve drafts, see today's numbers and get end-to-end encrypted notifications. Administration stays in the web app.
+**Status: repository scaffold.** The default branch contains documentation and repository rules only.
+It has no Android app source, Gradle project, APK, tests or CI workflow to run.
 
-Kotlin, Jetpack Compose, Android 13 (API 33) or later, phones, tablets and foldables. Works with any MetriOwl instance from API level 1 (`GET /api/v1/meta`).
-
-**Status:** in development (stage 2 of the mobile plan). Not yet in the store.
+The planned companion app for [MetriOwl](https://metriowl.com) will bring reviews, draft approvals,
+support conversations, key metrics and notifications to Android. Administration is intended to stay
+in the web app. Kotlin, Jetpack Compose, Android 13 (API 33) or later, and support for phones, tablets
+and foldables are design targets, not verified compatibility. Instance compatibility also depends on the
+[server's mobile capabilities](https://github.com/entttom/metriowl/blob/main/openspec/specs/mobile/server-compatibility/spec.md),
+not just the API level.
 
 [Deutsch](README.de.md)
 
 ## Specifications
 
-The behaviour of both apps is specified in the server repository, not here:
-
-- App specs: `openspec/changes/add-mobile-apps/specs/mobile/app-*` in
-  [entttom/metriowl](https://github.com/entttom/metriowl) (after release: `openspec/specs/mobile/`)
-- Server contract: `openspec/specs/mobile/` (device sign-in, device push, push relay, server compatibility) and the
-  OpenAPI description of the REST API
-- Shared contract files (operation list, push test vectors, design tokens): `docs/mobile/` in the server repository
+- [Planned mobile app behavior](https://github.com/entttom/metriowl/tree/main/openspec/changes/add-mobile-apps/specs/mobile)
+- [Server-side mobile behavior](https://github.com/entttom/metriowl/blob/main/docs/MOBILE.md) and
+  [REST API](https://github.com/entttom/metriowl/blob/main/docs/API.md)
+- [Shared API operations, push test vectors and design tokens](https://github.com/entttom/metriowl/tree/main/docs/mobile)
 
 ## Rules for this repository
 
 - **No secrets in the repository.** Signing keys, store credentials, relay keys, API tokens and instance addresses
   never go into code, tests, fixtures or logs. CI secrets live only in GitHub Actions secrets.
 - Commits use the GitHub noreply address only.
-- Every text exists in English and German; every screen works in light, dark and automatic mode.
-- The app never logs content, tokens or the address of an instance.
+- Provide all app text in English and German and support light, dark and system theme settings.
+- Do not log workspace content, tokens or instance addresses.
 
 ## Security
 
-Notifications are encrypted on the MetriOwl instance for this device (RFC 8291) and pass the push relay
-(`push.metriowl.com`) and Apple/Google only in encrypted form. You can verify that in this code and build the app
-with your own relay.
+The [server's mobile design](https://github.com/entttom/metriowl/blob/main/docs/MOBILE.md) calls for
+RFC 8291 device encryption before notifications pass through the relay to Firebase Cloud Messaging.
+There is no Android implementation on this branch to build or verify against that design.
 
 ## License
 
