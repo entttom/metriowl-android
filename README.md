@@ -1,13 +1,30 @@
 # MetriOwl for Android
 
-The companion app for teams that use [MetriOwl](https://metriowl.com): answer reviews and support conversations,
-approve drafts, see today's numbers and get end-to-end encrypted notifications. Administration stays in the web app.
+An Android companion for [MetriOwl](https://metriowl.com) teams. See today’s tasks and numbers, search apps,
+answer reviews and support conversations, and approve drafts. Administration stays in the web app.
 
-Kotlin, Jetpack Compose, Android 13 (API 33) or later, phones, tablets and foldables. Works with any MetriOwl instance from API level 1 (`GET /api/v1/meta`).
+Built in Kotlin and Jetpack Compose for phones, tablets and foldables running Android 13 (API 33) or later.
+The app checks `GET /api/v1/meta` for API level 1 or higher and `device-sign-in` before opening the browser.
+Your permissions and the capabilities advertised by your instance determine which actions are available.
 
-**Status:** in development (stage 2 of the mobile plan). Not yet in the store.
+**Status:** development build, not a Play Store release. The default build needs no credentials to compile.
+Live sign-in requires a compatible instance. Push delivery and in-app manufacturer feedback require separate setup.
 
 [Deutsch](README.de.md)
+
+## Build and check
+
+Use JDK 21, Android SDK 36 and Build Tools 36.0.0. No credentials are needed:
+
+```sh
+python3 contract/check.py
+./gradlew --no-daemon :app:assembleDebug testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
+```
+
+This runs local JVM and Robolectric tests and builds the device tests. Run those on a fresh Android 13+ emulator with
+`./gradlew :app:connectedDebugAndroidTest`. See [development and release checks](DEVELOPMENT.md)
+for server fixtures, client regeneration, optional manufacturer SDK and Firebase resources.
+**Try the demo** opens browser sign-in after address confirmation. The demo sends no push notifications.
 
 ## Specifications
 
@@ -29,9 +46,9 @@ The behaviour of both apps is specified in the server repository, not here:
 
 ## Security
 
-Notifications are encrypted on the MetriOwl instance for this device (RFC 8291) and pass the push relay
-(`push.metriowl.com`) and Apple/Google only in encrypted form. You can verify that in this code and build the app
-with your own relay.
+The Android client implements RFC 8291 decryption with a device key and falls back to a neutral notification
+if decryption fails. The relay and instance are separate services; validating a deployment requires an FCM-enabled
+build and a non-demo instance. Never commit signing keys or Firebase configuration.
 
 ## License
 

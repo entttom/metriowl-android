@@ -1,14 +1,31 @@
 # MetriOwl für Android
 
 Die Begleit-App für Teams, die [MetriOwl](https://metriowl.com) nutzen: Reviews und Support-Konversationen
-beantworten, Entwürfe freigeben, die Zahlen des Tages sehen und Ende-zu-Ende verschlüsselte Mitteilungen erhalten. Die
+beantworten, Entwürfe freigeben, die Zahlen des Tages sehen und Apps durchsuchen. Die
 Verwaltung bleibt in der Weboberfläche.
 
-Kotlin, Jetpack Compose, Android ab 13 (API 33), Telefone, Tablets und Faltgeräte. Arbeitet mit jeder MetriOwl-Instanz ab API-Stand 1 (`GET /api/v1/meta`).
+Kotlin und Jetpack Compose für Telefone, Tablets und Faltgeräte ab Android 13 (API 33).
+Vor der Anmeldung im Browser prüft die App über `GET /api/v1/meta`, ob die Instanz mindestens API-Stand 1 und
+`device-sign-in` meldet. Der Funktionsumfang hängt von den Berechtigungen und Fähigkeiten der Instanz ab.
 
-**Stand:** in Entwicklung (Stufe 2 des Mobil-Plans). Noch nicht im Store.
+**Stand:** Entwicklungsversion, noch nicht im Play Store. Der Standard-Build braucht zum Kompilieren keine Zugangsdaten.
+Zum Anmelden ist eine passende Instanz erforderlich. Push und Feedback an den Hersteller müssen separat eingerichtet werden.
 
 [English](README.md)
+
+## Bauen und prüfen
+
+Benötigt werden JDK 21, Android SDK 36 und Build Tools 36.0.0. Zugangsdaten sind nicht erforderlich:
+
+```sh
+python3 contract/check.py
+./gradlew --no-daemon :app:assembleDebug testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
+```
+
+Der Befehl führt die JVM- und Robolectric-Tests aus und baut die Gerätetests. Auf einem frischen Emulator ab Android 13 mit
+`./gradlew :app:connectedDebugAndroidTest` ausführen. [Entwicklung und Abnahme](DEVELOPMENT.md)
+beschreibt die gemeinsamen Testdaten, die Client-Erzeugung, das optionale Hersteller-SDK und Firebase.
+**Demo ausprobieren** führt nach Bestätigung der Adresse zur Anmeldung im Browser. Die Demo sendet keine Push-Mitteilungen.
 
 ## Spezifikation
 
@@ -32,9 +49,9 @@ Das Verhalten beider Apps ist im Server-Repository festgelegt, nicht hier:
 
 ## Sicherheit
 
-Mitteilungen werden auf der MetriOwl-Instanz für dieses Gerät verschlüsselt (RFC 8291) und passieren das Push-Relay
-(`push.metriowl.com`) sowie Apple und Google nur verschlüsselt. Das lässt sich in diesem Code nachprüfen, und die App
-lässt sich mit eigenem Relay selbst bauen.
+Die App entschlüsselt Mitteilungen nach RFC 8291 mit einem Geräteschlüssel. Schlägt das fehl, zeigt sie einen
+neutralen Hinweis. Relay und Instanz sind eigene Dienste. Um die tatsächliche Zustellung zu prüfen, braucht es
+FCM und eine Instanz außerhalb der Demo. Signaturschlüssel und Firebase-Konfiguration gehören nicht ins Repository.
 
 ## Lizenz
 

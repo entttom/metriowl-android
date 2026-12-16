@@ -13,3 +13,4 @@ captures/
 keystore.properties
 google-services.json
 service-account*.json
+firebase_local.xml

@@ -1,0 +1,14 @@
+<resources>
+    <string name="sales_widget">MetriOwl · Umsatz</string>
+    <string name="rating_widget">MetriOwl · Bewertung</string>
+    <string name="open_widget">MetriOwl · Offen</string>
+    <string name="today_widget">MetriOwl · Heute</string>
+    <string name="sales_description">Verkäufe, Verlauf und Ziel</string>
+    <string name="sales_sample" formatted="false">82 Stück · +12%</string>
+    <string name="open_description">Reviews, Freigaben und ungelesene Support-Chats</string>
+    <string name="open_sample" formatted="false">4 Reviews · 2 Support</string>
+    <string name="rating_description">Bewertung und Veränderung über 30 Tage</string>
+    <string name="rating_sample" formatted="false">★ 4,65   +0,21</string>
+    <string name="today_description">Tageszahlen und dringende Aufgaben</string>
+    <string name="today_sample" formatted="false">★ 4,65   +0,21\n82 Stück · +12%\n4 Reviews · 2 Support</string>
+</resources>

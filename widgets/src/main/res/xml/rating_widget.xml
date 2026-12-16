@@ -1,0 +1,10 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/rating_description"
+    android:previewLayout="@layout/rating_preview"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:configure="com.metriowl.widgets.Configure"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:minWidth="118dp" android:minHeight="110dp"
+    android:targetCellWidth="2" android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
+    android:updatePeriodMillis="1800000"/>

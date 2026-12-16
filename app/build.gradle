@@ -1,0 +1,63 @@
+android {
+    defaultConfig {
+        applicationId 'com.metriowl.app'
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+}
+
+dependencies {
+    for (name in ['home', 'metrics', 'reviews', 'search', 'settings', 'support']) {
+        implementation project(":feature-$name")
+    }
+    implementation project(':widgets')
+    implementation 'androidx.browser:browser:1.9.0'
+    implementation 'androidx.navigation3:navigation3-ui:1.0.0'
+    implementation 'androidx.navigation3:navigation3-runtime:1.0.0'
+    implementation 'androidx.work:work-runtime-ktx:2.10.5'
+    implementation 'com.google.firebase:firebase-messaging:24.1.2'
+    androidTestImplementation platform('androidx.compose:compose-bom:2025.11.01')
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
+}
+
+// No customer server or device-session data is ever used to configure manufacturer support.
+def vendor = providers.gradleProperty('vendor').orNull == 'true'
+android.sourceSets.main.java.srcDir(vendor ? 'src/vendor/kotlin' : 'src/local/kotlin')
+if (vendor) {
+    def endpoint = providers.gradleProperty('vendorOrigin').get()
+    def publicKey = providers.gradleProperty('vendorPublicKey').get()
+    if (!(endpoint ==~ /https:\/\/[a-zA-Z0-9.-]+/) || !(publicKey ==~ /A-SH-[A-Za-z0-9_]+/)) {
+        throw new GradleException('Supply a manufacturer HTTPS origin and public SDK app key')
+    }
+    android.buildFeatures.buildConfig = true
+    android.defaultConfig.buildConfigField 'String', 'VENDOR_ORIGIN', '"' + endpoint + '"'
+    android.defaultConfig.buildConfigField 'String', 'VENDOR_PUBLIC_KEY', '"' + publicKey + '"'
+    dependencies {
+        implementation('com.github.entttom.metriowl-kotlin:metriowl-support:0.2.0') {
+            // The headless SDK does not use Core KTX APIs. Use the AndroidX Core
+            // already supplied by Compose and Activity rather than its API-37 KTX.
+            exclude group: 'androidx.core', module: 'core-ktx'
+        }
+    }
+}
+
+// Exercise the actual Compose entry point locally, even on a host without KVM.
+android.testOptions.unitTests.includeAndroidResources = true
+android.sourceSets.test.java.srcDir('src/sharedTest/kotlin')
+android.sourceSets.androidTest.java.srcDir('src/sharedTest/kotlin')
+dependencies {
+    testImplementation platform('androidx.compose:compose-bom:2025.11.01')
+    testImplementation 'androidx.compose.ui:ui-test-junit4'
+    testImplementation 'androidx.test.ext:junit:1.2.1'
+    testImplementation 'org.robolectric:robolectric:4.15.1'
+}
+tasks.withType(Test).configureEach {
+    systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+    if (providers.gradleProperty('robolectricSdks').isPresent()) {
+        systemProperty 'robolectric.dependency.dir', providers.gradleProperty('robolectricSdks').get()
+    }
+    maxHeapSize = '2048m'
+}

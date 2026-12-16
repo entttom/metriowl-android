@@ -1,0 +1,29 @@
+pluginManagement {
+    // Resolve the pinned KSP implementation directly; the marker only points to
+    // this same module and adds another repository lookup on a clean runner.
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == 'com.google.devtools.ksp' && requested.version != null) {
+                useModule("com.google.devtools.ksp:symbol-processing-gradle-plugin:${requested.version}")
+            }
+        }
+    }
+    repositories {
+        // KSP is published to Maven Central. Do not query Google Maven (which
+        // has none of its artifacts) or use Plugin Portal redirects for KSP.
+        google { content { excludeGroup 'com.google.devtools.ksp' } }
+        mavenCentral()
+        gradlePluginPortal { content { excludeGroup 'com.google.devtools.ksp' } }
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri("https://jitpack.io"); content { includeGroup "com.github.entttom.metriowl-kotlin" } }
+    }
+}
+rootProject.name = "MetriOwl"
+include ':app', ':core', ':designsystem', ':widgets',
+    ':feature-home', ':feature-reviews', ':feature-support', ':feature-metrics', ':feature-search', ':feature-settings'
