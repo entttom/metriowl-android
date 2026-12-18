@@ -1,9 +1,45 @@
+apply plugin: 'com.github.triplet.play'
+
+// Every build gets a higher version code than the last one (yyMMddHH * 60 + minute), so uploads never collide.
+def buildTime = new Date()
+def versionCodeValue = buildTime.format('yyMMddHH').toInteger() * 60 + buildTime.format('m').toInteger()
+
 android {
     defaultConfig {
         applicationId 'com.metriowl.app'
         targetSdk 36
-        versionCode 1
+        versionCode versionCodeValue
         versionName '1.0.0'
+    }
+}
+
+// Release signing with the Play upload key from keystore.properties in the project folder (storeFile, storePassword,
+// keyAlias, keyPassword; gitignored). Without it the release bundle is unsigned and Play rejects it.
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+if (keystorePropertiesFile.exists()) {
+    def props = new Properties()
+    keystorePropertiesFile.withInputStream { props.load(it) }
+    android.signingConfigs {
+        release {
+            storeFile file(props.getProperty('storeFile'))
+            storePassword props.getProperty('storePassword')
+            keyAlias props.getProperty('keyAlias')
+            keyPassword props.getProperty('keyPassword')
+        }
+    }
+    android.buildTypes.release.signingConfig android.signingConfigs.release
+}
+
+// Gradle Play Publisher: service account key in play-publisher-credentials.json in the project folder (gitignored), or
+// another path in the Gradle property playPublisherCredentials. Uploads go to the internal test track unless --track says
+// otherwise.
+play {
+    defaultToAppBundles.set(true)
+    track.set('internal')
+    def playCredentialsFile = rootProject.file(
+        providers.gradleProperty('playPublisherCredentials').orElse('play-publisher-credentials.json').get())
+    if (playCredentialsFile.exists()) {
+        serviceAccountCredentials.set(playCredentialsFile)
     }
 }
 

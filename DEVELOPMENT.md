@@ -21,6 +21,28 @@ It **builds** the instrumented tests; only the second Gradle command runs them o
 A generic debug app can still sign into an eligible HTTPS instance via browser-based PKCE.
 Do not install an unsigned review build over production.
 
+## Release bundle for Google Play
+
+Play App Signing holds the app signing key; this build signs only with the upload key. Two gitignored files in the
+project folder hold everything secret:
+
+* `keystore.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword` for the upload key (keep the
+  `.jks` itself outside the repository, e.g. `keytool -genkeypair -v -keystore ~/keys/metriowl-upload.jks -alias upload
+  -keyalg RSA -keysize 4096 -validity 10000`).
+* `play-publisher-credentials.json`, the key of a Play Console service account with release rights for
+  `com.metriowl.app` (or `-PplayPublisherCredentials=…` for another path).
+
+`versionCode` follows the build time (`yyMMddHH * 60 + minute`), so every build can be uploaded without editing it.
+
+```sh
+./gradlew :app:bundleRelease              # signed app/build/outputs/bundle/release/app-release.aab
+./gradlew :app:publishReleaseBundle       # build and upload to the internal test track (Gradle Play Publisher)
+./gradlew :app:promoteReleaseArtifact --from-track internal --promote-track production
+```
+
+Without `keystore.properties` the bundle is unsigned and Play rejects it. As long as the app has never been published,
+Play accepts only draft releases: add `--release-status draft` and roll the release out in the Play Console.
+
 ## Shared contract
 
 Use the server checkout that corresponds to this branch. Refresh `contract/operations.txt` from
