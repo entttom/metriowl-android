@@ -25,7 +25,7 @@ object Vendor {
     fun start(application: Application) {
         client = Client.get(application)
         MetriOwl.instance.initialize(application, BuildConfig.VENDOR_PUBLIC_KEY,
-            InitOptions(host = origin(BuildConfig.VENDOR_ORIGIN)))
+            InitOptions(host = origin(BuildConfig.VENDOR_ORIGIN), sendsInstallationId = false))
     }
     fun opened() {
         // No workspace, route, app name, profile, text or device session may enter analytics.

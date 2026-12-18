@@ -72,7 +72,7 @@ if (vendor) {
     android.defaultConfig.buildConfigField 'String', 'VENDOR_ORIGIN', '"' + endpoint + '"'
     android.defaultConfig.buildConfigField 'String', 'VENDOR_PUBLIC_KEY', '"' + publicKey + '"'
     dependencies {
-        implementation('com.github.entttom.metriowl-kotlin:metriowl-support:0.2.0') {
+        implementation('com.github.entttom.metriowl-kotlin:metriowl-support:0.3.0') {
             // The headless SDK does not use Core KTX APIs. Use the AndroidX Core
             // already supplied by Compose and Activity rather than its API-37 KTX.
             exclude group: 'androidx.core', module: 'core-ktx'
