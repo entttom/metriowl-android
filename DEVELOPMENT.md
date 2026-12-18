@@ -75,9 +75,10 @@ idempotency, rate limits, timeouts, origin validation and PKCE. It runs without 
   `google_api_key`, `project_id` and `gcm_defaultSenderId`). Never add a service account, private relay key,
   signing keystore or FCM HTTP server credentials. Disable analytics collection and auto-registration by default.
   Relay addressing requires a non-demo workspace that supports device push.
-* The optional manufacturer profile uses the headless `metriowl-kotlin` 0.2.0 SDK. Set Gradle properties
+* The optional manufacturer profile uses the headless `metriowl-kotlin` 0.3.0 SDK. Set Gradle properties
   `vendor=true`, `vendorOrigin` (manufacturer HTTPS origin only) and `vendorPublicKey` (public SDK app key)
-  outside the repository. Never substitute the workspace origin or a device credential. The only analytics
+  outside the repository: as `-P` options or in the gitignored `vendor.properties` in the project folder, which
+  release builds read. Never substitute the workspace origin or a device credential. The only analytics
   event emitted by app code is `app_opened` without properties; the account screen has an off switch.
   The SDK supplies its own installation/session metadata. Feedback goes directly to the manufacturer;
   attaching diagnostics requires separate consent, off by default. Without this profile the default

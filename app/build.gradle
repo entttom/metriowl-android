@@ -60,11 +60,19 @@ dependencies {
 }
 
 // No customer server or device-session data is ever used to configure manufacturer support.
-def vendor = providers.gradleProperty('vendor').orNull == 'true'
+// The values come from Gradle properties (-Pvendor=true -PvendorOrigin=… -PvendorPublicKey=…) or, for release builds on
+// this machine, from the gitignored vendor.properties in the project folder (same three keys).
+def vendorProps = new Properties()
+def vendorPropertiesFile = rootProject.file('vendor.properties')
+if (vendorPropertiesFile.exists()) {
+    vendorPropertiesFile.withInputStream { vendorProps.load(it) }
+}
+def vendorValue = { String name -> providers.gradleProperty(name).orNull ?: vendorProps.getProperty(name) }
+def vendor = vendorValue('vendor') == 'true'
 android.sourceSets.main.java.srcDir(vendor ? 'src/vendor/kotlin' : 'src/local/kotlin')
 if (vendor) {
-    def endpoint = providers.gradleProperty('vendorOrigin').get()
-    def publicKey = providers.gradleProperty('vendorPublicKey').get()
+    def endpoint = vendorValue('vendorOrigin') ?: ''
+    def publicKey = vendorValue('vendorPublicKey') ?: ''
     if (!(endpoint ==~ /https:\/\/[a-zA-Z0-9.-]+/) || !(publicKey ==~ /A-SH-[A-Za-z0-9_]+/)) {
         throw new GradleException('Supply a manufacturer HTTPS origin and public SDK app key')
     }
