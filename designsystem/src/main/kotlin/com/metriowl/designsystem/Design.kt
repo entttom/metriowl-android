@@ -296,7 +296,7 @@ data class Fetch(val value: Snapshot? = null, val error: Failure? = null, val bu
     Canvas(Modifier.fillMaxSize()) {
         val t = progress.value
         val fade = if (motion) ((t - .36f) / .2f).coerceIn(0f, 1f) else t
-        val side = 120.dp.toPx()
+        val side = 152.dp.toPx()
         drawRect(scheme.background.copy(alpha = if (motion) (1f - t * t) else 1f - t))
         translate(center.x - side / 2, center.y - side / 2) {
             drawOwl(side, if (motion) (t * 5).coerceAtMost(1f) else 0f, 1f - fade)

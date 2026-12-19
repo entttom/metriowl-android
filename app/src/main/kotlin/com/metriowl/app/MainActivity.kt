@@ -22,6 +22,8 @@ import android.hardware.biometrics.BiometricManager.Authenticators.*
 import android.hardware.biometrics.BiometricPrompt
 import android.net.*
 import android.os.*
+import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.activity.*
 import androidx.activity.result.contract.ActivityResultContracts
@@ -89,6 +91,10 @@ class MainActivity : ComponentActivity() {
     private var notice by mutableStateOf("")
     private var direct = false
     private var coldStart by mutableStateOf(true)
+    // The system launch screen stays until the first frame has real content, then hands over without its own fade:
+    // the owl of OwlIntro is drawn exactly where the launch screen's owl was, so the two read as one picture.
+    private var contentComposed = false
+    private var introComposed = false
     private var waitingForBrowser = ""
     private val browser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val state = waitingForBrowser
@@ -104,6 +110,23 @@ class MainActivity : ComponentActivity() {
 
     private var prompt: CancellationSignal? = null
 
+    private fun holdLaunchScreen() {
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!contentComposed) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
+        // Never keep the launch screen forever if restoring the settings hangs.
+        lifecycleScope.launch { delay(3_000); contentComposed = true }
+        splashScreen.setOnExitAnimationListener { view ->
+            if (introComposed) view.remove()
+            else view.animate().alpha(0f).setDuration(200).withEndAction { view.remove() }.start()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -111,6 +134,7 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         direct = intent.hasExtra("destination") || intent.data != null
         coldStart = savedInstanceState == null
+        holdLaunchScreen()
         if (savedInstanceState == null || intent.data != null) handle(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -147,6 +171,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Surface(Modifier.fillMaxSize()) {
                     if (!ready) return@Surface
+                    SideEffect { contentComposed = true }
                     val rings = remember { LaunchRings() }
                     CompositionLocalProvider(Api provides api, Bar provides bar, Online provides online, RingPositions provides rings) {
                         val account = current
@@ -160,7 +185,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            if (coldStart && !direct) OwlIntro()
+                            if (coldStart && !direct) { OwlIntro(); SideEffect { introComposed = true } }
                         } else if (lock >= 0 && !unlocked) {
                             LaunchedEffect(account.key) { unlock() }
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -179,7 +204,7 @@ class MainActivity : ComponentActivity() {
                                 FirstLaunch provides (coldStart && !direct)) {
                                 Shell(incoming, { incoming = "" }, { api.scope.launch { api.logout() } })
                                 PushPermission(account)
-                                if (coldStart && !direct) OwlIntro()
+                                if (coldStart && !direct) { OwlIntro(); SideEffect { introComposed = true } }
                             }
                         }
                     }
