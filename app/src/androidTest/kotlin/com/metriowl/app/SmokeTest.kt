@@ -32,6 +32,11 @@ class SmokeTest {
         ui.onNodeWithText(tr("Try the demo", "Demo ausprobieren")).assertHasClickAction()
     }
 
+    // Android's regex engine (ICU) rejects an unescaped "}" that the JVM accepts, so only a device run catches it.
+    @Test fun requestPathsBuildWithAndroidRegex() {
+        Assert.assertEquals("/api/v1/reviews/abc-1", Call(Op.reviews_review_get, "abc-1").path)
+    }
+
     @Test fun navigatesFromCachedHomeToReviewsAndBack() {
         val api = Client.get(InstrumentationRegistry.getInstrumentation().targetContext)
         runBlocking { api.start() }

@@ -73,7 +73,7 @@ internal fun safeDetail(status: Int, raw: String): String? {
     if (!error.str("error").matches(Regex("[a-z_]{2,64}"))) return null
     val text = (error.opt("detail") as? String)?.trim() ?: return null
     if (text.length !in 3..240 || ' ' !in text) return null
-    if (Regex("""[<>@{}\\]|[\p{Cntrl}]|://|mo_app_|(?i:bearer|password|token|exception|stacktrace)|[\w-]{32,}""").containsMatchIn(text)) return null
+    if (Regex("""[<>@\{\}\\]|[\p{Cntrl}]|://|mo_app_|(?i:bearer|password|token|exception|stacktrace)|[\w-]{32,}""").containsMatchIn(text)) return null
     return text
 }
 
@@ -140,7 +140,7 @@ data class Call(
 
     val path: String get() {
         val ids = listOf(id, draft).iterator()
-        val path = Regex("\\{\\w+}").replace(op.path) {
+        val path = Regex("\\{\\w+\\}").replace(op.path) {
             ids.next().also { value -> require(value.matches(Regex("[A-Za-z0-9_-]+"))) }
         }
         require(args.keys.all { it in op.query.split(" ") })
