@@ -1,0 +1,29 @@
+MetriOwl ist die Begleit-App für Teams, die ihre Rezensionen aus App Store und Google Play mit MetriOwl bearbeiten. Beantworte unterwegs Reviews und Support-Chats, gib Entwürfe frei und behalte die Zahlen deiner Apps im Blick. Die Verwaltung bleibt in der Weboberfläche.
+
+REVIEWS BEANTWORTEN
+• Offene Rezensionen aus App Store und Google Play in einer Liste, mit eigenen Filtern
+• Übersetzung in deine Sprache, Antworten in der Sprache der Rezensenten
+• KI-Antwortentwürfe prüfen, anpassen und freigeben, mit Qualitätsprüfung vor dem Veröffentlichen
+• Freigaben im Team anfragen und erteilen
+
+SUPPORT IN DEINEN APPS
+• Konversationen aus dem Chat „Hilfe & Feedback“ deiner Apps beantworten
+• KI-Entwurf, Übersetzung und interne Notizen fürs Team
+• Fotos aus Kamera oder Mediathek senden
+
+ZAHLEN UND ÜBERBLICK
+• Tagesübersicht mit offenen Rezensionen, Freigaben, Bewertung und Erlös
+• Bewertungen, Downloads, Erlös, Abos und Nutzungsanalyse je App und Zeitraum
+• Hinweise auf Auffälligkeiten bei Rezensionen und Verkäufen
+• Suche über Rezensionen und Support-Gespräche
+• Widgets für den Startbildschirm
+
+MITTEILUNGEN
+Neue Rezensionen und Nachrichten erscheinen auf dem Sperrbildschirm. Deine Instanz verschlüsselt jede Mitteilung für dein Gerät; das Push-Relay kann den Inhalt nicht lesen.
+
+DEINE DATEN BLEIBEN AUF DEINER INSTANZ
+Die App verbindet sich mit einer MetriOwl-Instanz, die du oder dein Team betreibt. Rezensionen, Nachrichten und Zahlen liegen dort, nicht bei uns. Die Anmeldung läuft im Browser über deine Instanz, die Zugangsdaten liegen geschützt im Android Keystore.
+
+Noch keine Instanz? Tippe auf „Demo ausprobieren“ und sieh dir MetriOwl mit Beispieldaten an. Mehr unter metriowl.com.
+
+Voraussetzungen: eine MetriOwl-Instanz und Android 13 oder neuer. Welche Funktionen du siehst, hängt von den Rechten deines Kontos ab.

@@ -1,0 +1,29 @@
+MetriOwl is the companion app for teams that handle their App Store and Google Play reviews with MetriOwl. Answer reviews and support chats on the go, approve drafts and keep an eye on your apps' numbers. Administration stays in the web interface.
+
+ANSWER REVIEWS
+• Open reviews from the App Store and Google Play in one list, with your own filters
+• Translation into your language, replies in the reviewer's language
+• Check, edit and approve AI reply drafts, with a quality check before publishing
+• Request and grant approvals within your team
+
+SUPPORT IN YOUR APPS
+• Answer conversations from the "Help & Feedback" chat in your apps
+• AI draft, translation and internal notes for your team
+• Send photos from the camera or your library
+
+NUMBERS AT A GLANCE
+• Daily overview with open reviews, approvals, rating and revenue
+• Ratings, downloads, revenue, subscriptions and usage analytics per app and period
+• Alerts about anomalies in reviews and sales
+• Search across reviews and support conversations
+• Home screen widgets
+
+NOTIFICATIONS
+New reviews and messages show up on your lock screen. Your instance encrypts every notification for your device; the push relay cannot read the content.
+
+YOUR DATA STAYS ON YOUR INSTANCE
+The app connects to a MetriOwl instance run by you or your team. Reviews, messages and numbers are kept there, not with us. You sign in through your instance in the browser, and sign-in data is protected in the Android Keystore.
+
+No instance yet? Tap "Try the demo" to explore MetriOwl with sample data. Learn more at metriowl.com.
+
+Requirements: a MetriOwl instance and Android 13 or later. The features you see depend on your account's permissions.
