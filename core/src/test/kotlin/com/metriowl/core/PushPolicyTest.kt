@@ -21,6 +21,16 @@ class PushPolicyTest {
         assertNotEquals(sales.notificationKey(), sales.put("appId", "two").notificationKey())
     }
 
+    @Test fun badgeComesFromTheMessage() {
+        val fixture = JSONObject(javaClass.getResourceAsStream("/push-vectors.json")!!.bufferedReader().use { it.readText() })
+        val items = fixture.list("vectors").map { JSONObject(it.str("plaintext")) }
+        assertTrue(items.all { it.notificationBadge() != null })
+        assertEquals(2, items.first { it.str("type") == "summary" }.notificationBadge())
+        assertNull(json("type" to "assigned").notificationBadge())
+        assertNull(JSONObject("{\"badge\":null}").notificationBadge())
+        assertEquals(0, json("badge" to -3).notificationBadge())
+    }
+
     @Test fun allServerVectorsHaveValidDestinationsAndRestrictedActions() {
         val fixture = JSONObject(javaClass.getResourceAsStream("/push-vectors.json")!!.bufferedReader().use { it.readText() })
         val viewer = user("viewer", setOf("reviews:read", "support:read"))

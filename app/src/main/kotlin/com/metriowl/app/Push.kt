@@ -202,7 +202,9 @@ class Alerts : FirebaseMessagingService() {
             api.revision.update { it + 1 }
             if (activeConversation.isNotBlank() && data?.safeId("conversationId") == activeConversation) return@runBlocking
             if (api.state.value != account) return@runBlocking
-            post(this@Alerts, account, data)
+            // The count on the app icon follows the instance while the app is closed, unless switched off here.
+            val number = data?.notificationBadge()?.let { if (api.store.option("badge:" + account.key) != "false") it else 0 }
+            post(this@Alerts, account, data, number = number)
             if (data != null && data.str("type") == "approval_required" && data.safeId("reviewId").isNotEmpty() &&
                 account.admin && account.can("reviews:publish") && account.can("reviews:read")) {
                 enqueueAction(this@Alerts, api, account, "preview", data)

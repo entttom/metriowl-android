@@ -39,7 +39,7 @@ private fun itemForAction(data: JSONObject): JSONObject = json(
 )
 
 internal fun post(context: Context, account: Account, item: JSONObject?, error: String? = null,
-                  approval: JSONObject? = null) {
+                  approval: JSONObject? = null, number: Int? = null) {
     if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
     val api = Client.get(context)
     if (api.state.value != account) return
@@ -75,6 +75,8 @@ internal fun post(context: Context, account: Account, item: JSONObject?, error: 
         .setVisibility(Notification.VISIBILITY_PRIVATE).setGroup(group).setOnlyAlertOnce(approval != null)
         .setStyle(Notification.BigTextStyle().bigText(text))
         .addExtras(Bundle().apply { putString(EVENT, data.safeId("id")); putBoolean(BADGE, item != null && error == null) })
+    val counted = number != null && error == null && item != null
+    if (counted) alert.setNumber(number ?: 0)
     if (error == null && item != null) {
         if (chat.isNotBlank() && account.support) {
             val sender = Person.Builder().setName(title).setKey(chat).build()
@@ -108,6 +110,13 @@ internal fun post(context: Context, account: Account, item: JSONObject?, error: 
     if (api.state.value != account || approval != null && manager.current(data) == null) return
     manager.notify(key, ALERT, alert.build())
     if (api.state.value != account) manager.cancel(key, ALERT)
+    // The new notification carries the whole count from the push, the others none (as in updateBadge).
+    else if (counted) manager.activeNotifications.filter {
+        it.id == ALERT && it.tag != key && it.notification.extras.getBoolean(BADGE) && it.notification.number != 0
+    }.forEach {
+        manager.notify(it.tag, it.id, Notification.Builder.recoverBuilder(context, it.notification)
+            .setNumber(0).setOnlyAlertOnce(true).build())
+    }
 }
 
 class AlertAction : BroadcastReceiver() {

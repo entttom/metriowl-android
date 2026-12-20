@@ -51,6 +51,9 @@ fun JSONObject.notificationKey(): String {
 
 fun JSONObject.notificationClass() = str("class").takeIf { it == "action" || it == "report" } ?: "info"
 
+/** Unread action notifications at sending time, for the app icon; null when the instance sent none (older servers). */
+fun JSONObject.notificationBadge(): Int? = if (has("badge") && !isNull("badge")) optInt("badge", 0).coerceAtLeast(0) else null
+
 fun Account.notificationActions(item: JSONObject): Set<String> = buildSet {
     val editor = user.str("role") in setOf("admin", "editor")
     when (item.str("type")) {
