@@ -21,7 +21,7 @@ enum class Op(val method: String, val path: String, val query: String,
         WireField("signalTopics", WireType.ARRAY)
     )),
     devices_self_push_delete("DELETE", "/api/v1/devices/self/push", ""),
-    home_summary_get("GET", "/api/v1/home/summary", "app_id"),
+    home_summary_get("GET", "/api/v1/home/summary", "app_id app_ids figure_metric figure_period rating_days top_limit top_scope"),
     apps_app_list("GET", "/api/v1/apps", "cursor enabled limit platform"),
     reviews_queue_list("GET", "/api/v1/reviews/queue", "appId appVersion assigneeId cursor labelId language limit locale priority q rating route scope sort status"),
     reviews_queue_summary("GET", "/api/v1/reviews/summary", "appId appVersion assigneeId labelId language locale priority q rating route scope sort status"),

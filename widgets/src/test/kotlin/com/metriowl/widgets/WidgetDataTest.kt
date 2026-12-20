@@ -68,13 +68,13 @@ class WidgetDataTest {
         assertNull(summary(Card.Today, user(), "two", f, true, true, true))
         assertNull(summary(Card.Today, user(), "", f, true, true, true))
         val viewer = summary(Card.Today, user(setOf("reviews:read"), "viewer"), "one", f, true, true, true)!!
-        assertEquals(listOf("Reviews" to 4), viewer.counts)
+        assertEquals(listOf("Reviews" to 4), viewer.counts.map { it.label to it.value })
         assertNull(viewer.claim)
         assertNull(viewer.sale)
         assertEquals(4.0, viewer.rating?.value)
         assertTrue(viewer.tasks.all { it.route.startsWith("review/r") && !it.label.contains("Private") })
         val admin = summary(Card.Today, user(), "one", f, true, true, false)!!
-        assertEquals(listOf(4,5,2), admin.counts.map { it.second })
+        assertEquals(listOf(4,5,2), admin.counts.map { it.value })
         assertEquals(listOf("review/r1", "review/r99/draft", "chat/chat1"), admin.tasks.map { it.route })
         assertEquals("r1", admin.claim)
         assertNull(summary(Card.Open, user(), "one", f, true, true, true, "r1")!!.claim)

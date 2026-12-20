@@ -7,7 +7,7 @@
     <string name="sales_sample" formatted="false">82 units · +12%</string>
     <string name="open_description">Reviews, approvals and unread support chats</string>
     <string name="open_sample" formatted="false">4 Reviews · 2 Support</string>
-    <string name="rating_description">Average rating and 30-day change</string>
+    <string name="rating_description">Average rating, change and responses</string>
     <string name="rating_sample" formatted="false">★ 4.65   +0.21</string>
     <string name="today_description">Daily metrics and urgent tasks</string>
     <string name="today_sample" formatted="false">★ 4.65   +0.21\n82 units · +12%\n4 Reviews · 2 Support</string>
