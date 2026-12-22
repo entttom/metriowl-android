@@ -53,6 +53,10 @@ dependencies {
     implementation 'androidx.navigation3:navigation3-runtime:1.0.0'
     implementation 'androidx.work:work-runtime-ktx:2.10.5'
     implementation 'com.google.firebase:firebase-messaging:24.1.2'
+    // Play services (via firebase-messaging) would bring in fragment 1.1.0, which Play reports as outdated.
+    constraints {
+        implementation 'androidx.fragment:fragment:1.8.9'
+    }
     androidTestImplementation platform('androidx.compose:compose-bom:2025.11.01')
     androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
