@@ -11,7 +11,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
@@ -21,6 +23,9 @@ import androidx.compose.ui.text.style.TextAlign
 import java.text.NumberFormat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,7 +38,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.metriowl.core.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.update
@@ -60,7 +67,10 @@ val FirstLaunch = staticCompositionLocalOf { false }
         onSurface = Color(0xffeceef2), onSurfaceVariant = Color(0xffc9ced8),
         surfaceContainer = Color(0xff12151c), secondaryContainer = Color(0xff2e3a73),
         onSecondaryContainer = Color(0xffeceef2), error = Color(0xffff8a80),
-        outlineVariant = Color(0xff353c4a), tertiary = Color(0xff6ee7a8)
+        outlineVariant = Color(0xff353c4a), tertiary = Color(0xff6ee7a8),
+        outline = Color(0xff7d8696), secondary = Color(0xffc9ced8), surfaceVariant = Color(0xff1b1f29),
+        surfaceContainerLow = Color(0xff12151c), surfaceContainerHigh = Color(0xff1b1f29),
+        surfaceContainerHighest = Color(0xff232834), onBackground = Color(0xffeceef2)
     ) else lightColorScheme(
         primary = Color(0xff3b57e0), onPrimary = Color.White,
         primaryContainer = Color(0xffeef1fe), onPrimaryContainer = Color(0xff101828),
@@ -68,14 +78,29 @@ val FirstLaunch = staticCompositionLocalOf { false }
         onSurface = Color(0xff101828), onSurfaceVariant = Color(0xff344054),
         surfaceContainer = Color.White, secondaryContainer = Color(0xffdee4ff),
         onSecondaryContainer = Color(0xff101828), error = Color(0xffb42318),
-        outlineVariant = Color(0xffd0d5dd), tertiary = Color(0xff067647)
+        outlineVariant = Color(0xffd0d5dd), tertiary = Color(0xff067647),
+        outline = Color(0xff667085), secondary = Color(0xff344054), surfaceVariant = Color(0xffe9ecf1),
+        surfaceContainerLow = Color.White, surfaceContainerHigh = Color(0xffe9ecf1),
+        surfaceContainerHighest = Color(0xffe4e7ec), onBackground = Color(0xff101828)
     )
-    MaterialTheme(colorScheme = colors, content = content)
+    MaterialTheme(colorScheme = colors, typography = type, content = content)
 }
 
-@Composable fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+// Material's wide default tracking makes German text look loose.
+private val type = Typography().run {
+    copy(bodyLarge = bodyLarge.copy(letterSpacing = 0.sp), bodyMedium = bodyMedium.copy(letterSpacing = 0.sp),
+        bodySmall = bodySmall.copy(letterSpacing = 0.sp), titleMedium = titleMedium.copy(letterSpacing = 0.sp),
+        labelMedium = labelMedium.copy(letterSpacing = 0.sp))
+}
+
+/** Lines stay readable on tablets; the page is centred in whatever is left. */
+val PageWidth = 760.dp
+
+@Composable fun Page(title: String, width: Dp = PageWidth, header: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).wrapContentWidth().widthIn(max = width)
+        .fillMaxWidth().padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        header()
         Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
             modifier = Modifier.semantics { heading() })
         content()
@@ -83,11 +108,18 @@ val FirstLaunch = staticCompositionLocalOf { false }
     }
 }
 
-@Composable fun Panel(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(20.dp)) {
+@Composable fun Panel(
+    onClick: (() -> Unit)? = null, modifier: Modifier = Modifier, selected: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer
+    val shape = RoundedCornerShape(20.dp)
+    val body: @Composable () -> Unit = {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
     }
+    // The clickable Surface keeps the touch feedback inside the rounded corners.
+    if (onClick != null) Surface(onClick, modifier.fillMaxWidth(), color = color, shape = shape, content = body)
+    else Surface(modifier.fillMaxWidth(), color = color, shape = shape, content = body)
 }
 
 @Composable fun Actions(content: @Composable RowScope.() -> Unit) {
@@ -107,19 +139,28 @@ val FirstLaunch = staticCompositionLocalOf { false }
 @Composable fun Choice(label: String, selected: String, options: Map<String, String>, change: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton({ open = true }) { Text("$label: ${options[selected] ?: selected} ▾") }
-        DropdownMenu(open, { open = false }) {
-            options.forEach { (key, text) -> DropdownMenuItem({ Text(text) }, { open = false; change(key) }) }
+        // Without a selection (templates, labels) the button only names what it opens.
+        val value = options[selected] ?: selected
+        OutlinedButton({ open = true }, contentPadding = PaddingValues(start = 16.dp, end = 8.dp)) {
+            // The arrow keeps its place even when the text needs two lines. No weight here: in a scrolling row it has no width.
+            Box(contentAlignment = Alignment.CenterStart) {
+                Text(if (value.isBlank()) label else "$label: $value", Modifier.padding(end = 24.dp))
+                Icon(Icons.Default.ArrowDropDown, null, Modifier.align(Alignment.CenterEnd))
+            }
         }
+        Options(open, selected, options, { open = false }, change)
     }
 }
 
 @Composable fun Empty(text: String = tr("Nothing here. Try another filter.", "Keine Treffer. Versuche andere Filter.")) {
-    Panel {
-        Canvas(Modifier.size(64.dp)) { drawOwl(size.width, 1f, 1f) }
-        Text(text)
+    Column(Modifier.fillMaxWidth().padding(vertical = 32.dp, horizontal = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Owl(72.dp)
+        Text(text, textAlign = TextAlign.Center)
     }
 }
+
+@Composable fun Owl(size: Dp) = Canvas(Modifier.size(size)) { drawOwl(this.size.width, 1f, 1f) }
 
 fun percent(value: Double) = if (value.isFinite()) "${(value * 100).roundToInt()} %" else "–"
 fun stamp(at: Long) = tr("As of ", "Stand: ") + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(at))
@@ -172,7 +213,7 @@ val RingPositions = staticCompositionLocalOf { LaunchRings() }
     val grid = MaterialTheme.colorScheme.outlineVariant
     val format = NumberFormat.getNumberInstance()
     fun label(i: Int) = "${values[i].first} · ${format.format(values[i].second)}"
-    Canvas(Modifier.fillMaxWidth().height(100.dp).pointerInput(values) {
+    Canvas(Modifier.fillMaxWidth().height(120.dp).pointerInput(values) {
         fun select(x: Float) {
             index = ((x - 8f) / (size.width - 16).coerceAtLeast(1) * values.lastIndex)
                 .roundToInt().coerceIn(0, values.lastIndex)
@@ -213,9 +254,7 @@ val RingPositions = staticCompositionLocalOf { LaunchRings() }
     }
     Sub(label(index))
     var open by remember { mutableStateOf(false) }
-    TextButton(onClick = { open = !open }) {
-        Text(if (open) tr("Hide values", "Werte ausblenden") else tr("Show all values", "Alle Werte anzeigen"))
-    }
+    InlineButton(if (open) tr("Hide values", "Werte ausblenden") else tr("Show all values", "Alle Werte anzeigen")) { open = !open }
     if (open) for (i in values.indices) Text(label(i), Modifier.fillMaxWidth().clickable { index = i }.padding(12.dp))
 }
 
@@ -252,11 +291,12 @@ data class Fetch(val value: Snapshot? = null, val error: Failure? = null, val bu
 
 @Composable fun Status(result: Fetch) {
     val api = Api.current
-    if (result.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    result.value?.let { Sub(stamp(it.at)) }
+    // Fresh data needs no progress bar or time stamp; showing them on every reload made the page jump.
+    if (result.busy && result.value == null) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (result.error != null) {
+        result.value?.let { Sub(stamp(it.at)) }
         Text(result.error.label(), color = MaterialTheme.colorScheme.error)
-        TextButton({ api.revision.update { it + 1 } }) { Text(tr("Retry", "Erneut versuchen")) }
+        InlineButton(tr("Retry", "Erneut versuchen"), icon = Icons.Default.Refresh) { api.revision.update { it + 1 } }
     }
 }
 
@@ -270,6 +310,7 @@ data class Fetch(val value: Snapshot? = null, val error: Failure? = null, val bu
     val bar = Bar.current
     val online = Online.current
     var working by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
     return { block ->
         if (!working) {
             working = true
@@ -277,9 +318,9 @@ data class Fetch(val value: Snapshot? = null, val error: Failure? = null, val bu
                 try {
                     if (!online) throw Failure(0)
                     block()
-                } catch (e: Failure) { bar.showSnackbar(e.label()) }
+                } catch (e: Failure) { haptics.performHapticFeedback(HapticFeedbackType.Reject); bar.showSnackbar(e.label()) }
                 catch (e: CancellationException) { throw e }
-                catch (_: Exception) { bar.showSnackbar(Failure(500).label()) }
+                catch (_: Exception) { haptics.performHapticFeedback(HapticFeedbackType.Reject); bar.showSnackbar(Failure(500).label()) }
                 finally { working = false }
             }
         }

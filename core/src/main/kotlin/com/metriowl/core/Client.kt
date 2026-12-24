@@ -54,6 +54,13 @@ class Client(val store: LocalData, private val net: Transport = Transport(),
     val signedOut = MutableStateFlow(false)
     val theme = MutableStateFlow("")
     val shareUsage = MutableStateFlow(false)
+    /** The switch in the settings, on by default; read at the next cold start. */
+    val launchAnimation = MutableStateFlow(true)
+
+    fun setLaunchAnimation(enabled: Boolean) {
+        launchAnimation.value = enabled
+        scope.launch { store.setOption("launchAnimation", launchAnimation.value.toString()) }
+    }
 
     fun setSharing(enabled: Boolean) {
         shareUsage.value = enabled
@@ -85,6 +92,7 @@ class Client(val store: LocalData, private val net: Transport = Transport(),
             if (initialized) return@withLock
             theme.value = store.option("theme")
             shareUsage.value = store.option("analytics") != "false"
+            launchAnimation.value = store.option("launchAnimation") != "false"
             lock.value = store.option("lock").toIntOrNull() ?: -1
             state.value = store.load(SESSION)?.account()
             initialized = true

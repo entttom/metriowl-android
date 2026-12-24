@@ -31,9 +31,11 @@ internal fun figure(value: Double, digits: Int = 0): String {
 internal fun share(value: Double): String = if (!value.isFinite()) "–" else
     NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 }.format(value)
 
-internal fun delta(change: Double, asRatio: Boolean = true): String {
+internal fun delta(change: Double): String = changed(change).let { if (it.isEmpty()) "" else " · $it" }
+
+internal fun changed(change: Double, asRatio: Boolean = true): String {
     if (!change.isFinite()) return ""
-    return " · " + (if (change > 0) "+" else "") + (if (asRatio) share(change) else figure(change, 2))
+    return (if (change > 0) "+" else "") + (if (asRatio) share(change) else figure(change, 2))
 }
 
 internal fun ratio(current: Double, previous: Double) =
@@ -196,8 +198,8 @@ internal fun salesDescription(row: JSONObject): String {
             else tr("Downloads rose", "Downloads gestiegen")
         "conversion_decline" -> tr("Download conversion fell", "Download-Rate gesunken")
         "rating_drop_after_release" -> tr("Lower ratings after $version", "Schlechtere Bewertungen seit $version")
-        "revenue_up_negative_reviews_up" -> tr("Both proceeds and negative reviews rose", "Erlös und negative Rezensionen gestiegen")
-        "negative_reviews_sales_down" -> tr("More negative reviews and fewer sales", "Mehr negative Rezensionen und weniger Verkäufe")
+        "revenue_up_negative_reviews_up" -> tr("Both proceeds and negative reviews rose", "Erlös und negative Reviews gestiegen")
+        "negative_reviews_sales_down" -> tr("More negative reviews and fewer sales", "Mehr negative Reviews und weniger Verkäufe")
         "release_effect" -> tr("Download change around $version", "Veränderte Downloads um Version $version")
         "sync_failure" -> tr("Sales import interrupted", "Verkaufsimport unterbrochen")
         else -> tr("Sales anomaly", "Auffälligkeit bei Verkäufen")

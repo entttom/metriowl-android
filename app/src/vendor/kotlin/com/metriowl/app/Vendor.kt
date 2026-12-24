@@ -71,7 +71,7 @@ object Vendor {
             Text(tr("Messages go to the manufacturer, not your workspace. Don't include account or workspace data.",
                 "Nachrichten gehen an den Hersteller, nicht an deinen Arbeitsbereich. Bitte keine Kontodaten oder Arbeitsinhalte senden."))
             if (error) Text(Failure(0).label())
-            TextButton({ revision++ }) { Text(tr("Refresh","Aktualisieren")) }
+            InlineButton(tr("Refresh","Aktualisieren")) { revision++ }
             if (selected.isEmpty()) {
                 threads.forEach { thread ->
                     Panel({ if (!sending) selected = thread.id }) {
@@ -99,7 +99,7 @@ object Vendor {
                 }
             }
             val body = drafts[selected].orEmpty()
-            OutlinedTextField(body, { if (it.length <= 8_000) drafts[selected] = it },
+            OutlinedTextField(body, { if (it.length <= 8_000) drafts[selected] = it }, Modifier.fillMaxWidth(), minLines = 3,
                 enabled = !sending, label = { Text(tr("Message","Nachricht")) })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(consent, { consent = it }, enabled = !sending)
@@ -119,7 +119,7 @@ object Vendor {
                     consent = false
                     revision++
                 } finally { sending = false }
-            } }, enabled = body.isNotBlank() && !sending && Online.current) {
+            } }, Modifier.fillMaxWidth(), enabled = body.isNotBlank() && !sending && Online.current) {
                 Text(tr("Send","Senden"))
             }
         }

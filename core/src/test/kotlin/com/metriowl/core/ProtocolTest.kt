@@ -142,4 +142,11 @@ class ProtocolTest {
         for (v in vectors.list("vectors")) assertEquals(v.str("name"), v.str("plaintext"), decrypt(v))
         for (v in vectors.list("unreadable")) assertNull(v.str("name"), decrypt(v))
     }
+
+    @Test fun platformsAreNamedAsTheirMakersDo() {
+        assertEquals("iOS", platform("IOS"))
+        assertEquals("iOS", platform("ios"))
+        assertEquals("Android", platform("ANDROID"))
+        assertEquals("other", platform("other"))
+    }
 }

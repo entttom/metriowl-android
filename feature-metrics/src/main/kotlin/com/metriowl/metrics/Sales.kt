@@ -1,6 +1,8 @@
 package com.metriowl.metrics
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.metriowl.core.*
@@ -16,7 +18,7 @@ import org.json.JSONObject
     val data = overview.data
     if (!hasSource(data)) {
         Empty(tr("No sales source is connected. Connect a store on the web.", "Keine Verkaufsquelle verbunden. Verbinde einen Store im Web."))
-        if (a.admin) WebLink("stores", tr("Connect a store on the web", "Store im Web verbinden"))
+        if (a.admin) Panel { WebLink("stores", tr("Connect a store on the web", "Store im Web verbinden")) }
         return
     }
 
@@ -34,7 +36,7 @@ import org.json.JSONObject
             "empty" -> tr("No sales in this period.", "Keine Verkäufe in diesem Zeitraum.")
             else -> ""
         }
-        if (warning.isNotBlank()) Text(warning, color = MaterialTheme.colorScheme.error)
+        if (warning.isNotBlank()) Pill(warning, Tone.Warning)
         Sub(note)
         if (!financial) {
             Sub(tr("No financial access. Only quantities and subscriptions are shown.",
@@ -53,7 +55,7 @@ import org.json.JSONObject
             if (!value.isFinite()) continue
             val money = key == "revenue" || key == "proceeds"
             val change = if (money && code != null) changes.obj(key).obj(code) else changes.obj(key)
-            Text("$title: " + quantity(value, if (money) code else null) + delta(change.optDouble("pct")))
+            Fact(title, quantity(value, if (money) code else null), changed(change.optDouble("pct")))
         }
         if (code != null && !metric(current, "revenue", code).isFinite() && !metric(current, "proceeds", code).isFinite()) {
             Sub(tr("No reported amounts in $code. Currencies aren't combined.", "Keine gemeldeten Beträge in $code. Währungen werden nicht addiert."))
@@ -74,7 +76,7 @@ import org.json.JSONObject
     if (code != null && a.has("sales-goal-read")) Goal(period, code)
     Subscriptions(period)
     var detail by rememberSaveable { mutableStateOf("") }
-    Choice(tr("Breakdown", "Aufschlüsselung"), detail, mapOf("" to "–", "apps" to "Apps",
+    Choice(tr("Breakdown", "Aufschlüsselung"), detail, mapOf("" to tr("None", "Keine"), "apps" to "Apps",
         "countries" to tr("Countries", "Länder"), "products" to tr("Products", "Produkte"))) { detail = it }
     val op = when (detail) {
         "apps" -> Op.sales_apps_list
@@ -87,16 +89,16 @@ import org.json.JSONObject
         for (row in result.rows) Panel {
             Heading(saleTitle(row, op))
             val values = row.optJSONObject("kpis") ?: row
-            Text(tr("Units sold: ", "Verkaufte Einheiten: ") + figure(values.optDouble("unitsSold")))
+            Fact(tr("Units sold", "Verkaufte Einheiten"), figure(values.optDouble("unitsSold")))
             for (field in listOf("downloads", "installs")) {
                 val count = values.optDouble(field)
-                if (count.isFinite()) Sub((if (field == "downloads") "Downloads" else tr("Installs", "Installationen")) + ": " + figure(count))
+                if (count.isFinite()) Fact(if (field == "downloads") "Downloads" else tr("Installs", "Installationen"), figure(count))
             }
             if (code != null) {
                 val revenue = metric(values, "revenue", code)
                 val proceeds = metric(values, "proceeds", code)
-                Text(tr("Revenue: ", "Umsatz: ") + quantity(revenue, code))
-                Text(tr("Proceeds: ", "Erlös: ") + quantity(proceeds, code))
+                Fact(tr("Revenue", "Umsatz"), quantity(revenue, code))
+                Fact(tr("Proceeds", "Erlös"), quantity(proceeds, code))
             }
         }
     }
@@ -116,11 +118,12 @@ private fun quantity(value: Double, currency: String?) = when {
     val progress = goal.optJSONObject("progress") ?: return
     Panel {
         Heading(tr("Monthly goal", "Monatsziel") + " · " + goal.str("month"))
-        Text(quantity(progress.optDouble("achieved"), currency) + " / " + quantity(progress.optDouble("goal"), currency))
         val ratio = progress.optDouble("share")
-        if (ratio.isFinite()) Text(share(ratio))
+        Fact(tr("Achieved", "Erreicht"), quantity(progress.optDouble("achieved"), currency), if (ratio.isFinite()) share(ratio) else "")
+        if (ratio.isFinite()) LinearProgressIndicator({ ratio.coerceIn(0.0, 1.0).toFloat() }, Modifier.fillMaxWidth())
+        Fact(tr("Goal", "Ziel"), quantity(progress.optDouble("goal"), currency))
         val forecast = progress.optDouble("forecast")
-        if (forecast.isFinite()) Sub(tr("Forecast: ", "Prognose: ") + quantity(forecast, currency))
+        if (forecast.isFinite()) Fact(tr("Forecast", "Prognose"), quantity(forecast, currency))
     }
 }
 
@@ -144,9 +147,9 @@ private fun quantity(value: Double, currency: String?) = when {
         return
     }
     Panel {
-        Text(tr("Subscribers: ", "Abonnenten: ") + figure(count))
-        Sub(day(states.str("asOf")))
+        Fact(tr("Subscribers", "Abonnenten"), figure(count), day(states.str("asOf")))
+        Fact(tr("New", "Neu"), figure(subscribed))
+        Fact(tr("Cancelled", "Gekündigt"), figure(cancelled))
         Trend(points)
-        Text(tr("New: ", "Neu: ") + figure(subscribed) + tr(" · Cancelled: ", " · Gekündigt: ") + figure(cancelled))
     }
 }

@@ -1,13 +1,19 @@
 package com.metriowl.reviews
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import com.metriowl.core.*
 import com.metriowl.designsystem.*
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +28,7 @@ import org.json.JSONObject
     val api = Api.current
     val run = action()
     val bar = Bar.current
+    val haptics = LocalHapticFeedback.current
     val go = Navigate.current
     val id = review.str("id")
     val version = review.optInt("editVersion", -1)
@@ -53,6 +60,7 @@ import org.json.JSONObject
             try {
                 block()
             } catch (e: Failure) {
+                haptics.performHapticFeedback(HapticFeedbackType.Reject)
                 if (e.status in setOf(409, 422, 502)) api.revision.update { it + 1 }
                 failure = e.label()
             } finally {
@@ -119,14 +127,14 @@ import org.json.JSONObject
             }, enabled = editable) { Text(tr("Clear local draft", "Lokalen Entwurf leeren")) }
         }
         if (draftId.isBlank()) {
-            Button({ create(Op.reviews_draft_create, json("body" to editor.value.trim())) },
+            Button({ create(Op.reviews_draft_create, json("body" to editor.value.trim())) }, Modifier.fillMaxWidth(),
                 enabled = writable && editable && fits) {
                 Text(tr("Save draft and review", "Entwurf speichern und ansehen"))
             }
             return
         }
     } else {
-        Text(current.str("body"))
+        Panel { Text(current.str("body")) }
         TextButton({ go("review/$id") }) { Text(tr("Open review to revise", "Review zum Überarbeiten öffnen")) }
     }
 
@@ -164,8 +172,10 @@ import org.json.JSONObject
         ) else Sub(tr("Revise your reply before publishing.", "Überarbeite deine Antwort vor der Veröffentlichung."))
     }
     if (verdict == "warning" || verdict == "block" && mayOverride) {
-        Row {
-            Checkbox(confirmed, { confirmed = it }, enabled = !working)
+        Row(Modifier.fillMaxWidth().toggleable(confirmed, enabled = !working, role = Role.Checkbox) { confirmed = it }
+            .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Checkbox(confirmed, null, enabled = !working)
             Text(if (verdict == "block") tr("I confirm overriding this block.", "Ich bestätige die Ausnahme trotz Sperre.")
                 else tr("I have checked the warning.", "Ich habe die Warnung geprüft."))
         }
@@ -196,6 +206,7 @@ import org.json.JSONObject
             val call = if (approving) Call(Op.reviews_approval_approve, draftId)
                 else Call(Op.reviews_draft_publish, id, draft = draftId)
             val result = api.write(a, call, submissionFields(version, verdict, reason))
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
             val message = receipt(result.str("state")) ?: throw Failure(502)
             if (!approving) editor.change("")
             draftId = ""
@@ -208,7 +219,7 @@ import org.json.JSONObject
         }
     }
     Shortcut(Key.Enter, valid && !noteFocused) { submit() }
-    Button({ submit() }, enabled = valid) {
+    Button({ submit() }, Modifier.fillMaxWidth(), enabled = valid) {
         Text(if (approving) tr("Approve and publish", "Freigeben und veröffentlichen")
         else if (review.obj("youCan").optBoolean("needsApproval")) tr("Request approval", "Freigabe anfragen")
         else tr("Publish", "Veröffentlichen"))

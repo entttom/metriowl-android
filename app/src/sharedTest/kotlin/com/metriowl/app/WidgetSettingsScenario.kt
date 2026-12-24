@@ -92,7 +92,7 @@ abstract class WidgetSettingsScenario {
     @Test fun withoutFinancialAccessNoAmountChoice() {
         render(Card.Sales, account(all - "sales:financial"))
         ui.onNodeWithText(tr("Amounts on a locked device", "Beträge bei gesperrtem Gerät")).assertDoesNotExist()
-        ui.onNodeWithText(tr("Monthly goal (earnings only)", "Monatsziel (nur bei Erlösen)")).performScrollTo()
+        ui.onNodeWithText(tr("Monthly goal (earnings only)", "Monatsziel (nur bei Einnahmen)")).performScrollTo()
             .assertIsNotEnabled()
     }
 }

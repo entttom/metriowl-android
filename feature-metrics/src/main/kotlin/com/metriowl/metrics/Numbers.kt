@@ -44,7 +44,7 @@ import org.json.JSONObject
             if (a.can("incidents:read") || sales) Anomalies(period, choices)
             if (sales || analytics || usage) {
                 Heading(tr("On the web", "Im Web"))
-                if (sales) {
+                Panel { if (sales) {
                     if (a.admin) {
                         WebLink("settings/sales/goals", tr("Edit goals", "Ziele ändern"))
                         WebLink("settings/sales/alerts", tr("Alert rules", "Warnregeln"))
@@ -53,7 +53,7 @@ import org.json.JSONObject
                     WebLink("sales", tr("Currency and dashboards", "Währung und Dashboards"))
                 }
                 if (analytics) WebLink("analytics", tr("Analytics", "Analyse"))
-                if (usage) WebLink("usage", tr("Usage", "Nutzung"))
+                if (usage) WebLink("usage", tr("Usage", "Nutzung")) }
             }
         }
     }
@@ -64,13 +64,13 @@ import org.json.JSONObject
     val site = Session.current.site
     val scope = rememberCoroutineScope()
     val bar = Bar.current
-    OutlinedButton({
+    LinkRow(label, external = true) {
         try {
             browser.openUri("$site/$path")
         } catch (_: IllegalArgumentException) {
             scope.launch { bar.showSnackbar(tr("No browser available.", "Kein Browser verfügbar.")) }
         }
-    }) { Text("$label ↗") }
+    }
 }
 
 @Composable internal fun ReportStatus(report: Fetch) {
@@ -143,7 +143,7 @@ internal data class ReportRows(val rows: List<JSONObject>, val at: Long, val wri
         if (!a.can(if (sales) "sales:read" else "incidents:read")) continue
         key(sales) {
             val op = if (sales) Op.sales_insight_acknowledge else Op.intelligence_anomaly_acknowledge
-            val label = if (sales) tr("Sales", "Verkäufe") else tr("Reviews", "Rezensionen")
+            val label = if (sales) tr("Sales", "Verkäufe") else tr("Reviews", "Reviews")
             Heading(label)
             Paged(period.anomalies(sales)) { result ->
                 val rows = result.rows.filter { showAnomaly(it, sales, a.finance, period.app) }.distinctBy { it.str("id") }
@@ -158,10 +158,10 @@ internal data class ReportRows(val rows: List<JSONObject>, val at: Long, val wri
                 for (row in rows) Panel {
                     val id = row.str("appId")
                     Heading(row.str("appName").ifBlank { if (id.isEmpty()) a.name else apps[id] ?: label })
-                    Text(if (sales) salesDescription(row) else row.str("summary").ifBlank { tr("Review anomaly", "Auffälligkeit bei Rezensionen") })
+                    Text(if (sales) salesDescription(row) else row.str("summary").ifBlank { tr("Review anomaly", "Auffälligkeit bei Reviews") })
                     Sub(timestamp(row.str(if (sales) "detectedAt" else "createdAt")))
                     if (!sales && a.can("reviews:read")) {
-                        TextButton({ go("reviews/$id/all") }) { Text(tr("See reviews", "Rezensionen anzeigen")) }
+                        TextButton({ go("reviews/$id/all") }) { Text(tr("See reviews", "Reviews anzeigen")) }
                     }
                     if (result.writable && canAcknowledge(a, sales) && row.str("id").isNotBlank()) {
                         TextButton({ run {

@@ -21,6 +21,18 @@ It **builds** the instrumented tests; only the second Gradle command runs them o
 A generic debug app can still sign into an eligible HTTPS instance via browser-based PKCE.
 Do not install an unsigned review build over production.
 
+## Looking at every screen without a device
+
+`ScreenshotTest` draws the real screens with the recorded mock answers on the computer: a phone in light and dark, a
+tablet, and a phone in English with the largest text. It is skipped unless both variables are set.
+
+```sh
+METRIOWL_SCREENSHOT_FIXTURES="$IOS_REPO/UITests/Fixtures:$IOS_REPO/Contract/mock" METRIOWL_SCREENSHOTS=/tmp/metriowl-shots \
+  ./gradlew :app:testDebugUnitTest --tests "*ScreenshotTest*"
+```
+
+The test only fails when a screen crashes; the pictures are there to be looked at after every change to the layout.
+
 ## Release bundle for Google Play
 
 Play App Signing holds the app signing key; this build signs only with the upload key. Two gitignored files in the

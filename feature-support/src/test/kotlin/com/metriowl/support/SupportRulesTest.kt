@@ -128,4 +128,10 @@ class SupportRulesTest {
         assertTrue(failure.isFailure)
         assertTrue(tracker.acknowledge("one") {})
     }
+
+    @Test fun inboxFilterSurvivesBeingSavedWithTheWindow() {
+        val filter = InboxFilter("app-1", "open", "bug", "ios", assigned = true, unread = true)
+        assertEquals(filter, InboxFilter.from(filter.fields()))
+        assertEquals(InboxFilter(), InboxFilter.from(InboxFilter().fields()))
+    }
 }

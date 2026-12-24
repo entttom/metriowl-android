@@ -9,6 +9,7 @@ import com.metriowl.designsystem.*
 import com.metriowl.reviews.Review
 import com.metriowl.support.Chat
 import org.json.JSONArray
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -87,10 +88,17 @@ abstract class WorkScreensScenario {
         ui.onNode(hasSetTextAction()).assertDoesNotExist()
     }
 
+    @Test fun chatOpensAtTheNewestMessageWithTheReplyFieldBelow() {
+        render("editor") { Chat("chat-1") }
+        await(hasText("Check version first")).assertIsDisplayed()
+        val newest = ui.onNodeWithText("Check version first").fetchSemanticsNode().boundsInRoot
+        val field = await(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
+        assertTrue("$newest above $field", newest.bottom <= field.top)
+    }
+
     @Test fun internalSupportTextNeverBecomesACustomerReply() {
         render("editor") { Chat("chat-1") }
         await(hasText("Photo question")).assertExists()
-        ui.onNode(hasScrollToIndexAction()).performScrollToKey("reply")
         await(hasSetTextAction() and isEnabled()).performTextInput("Public reply")
         val note = tr("Internal note", "Interne Notiz")
         ui.onNodeWithText(note).performScrollTo().performClick()

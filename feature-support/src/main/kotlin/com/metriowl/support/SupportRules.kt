@@ -21,7 +21,7 @@ internal val platforms get() = mapOf(
 
 internal fun Account.canReply() = can("support:write") && (admin || user.str("role") == "editor")
 
-internal data class InboxFilter(
+data class InboxFilter(
     val app: String = "",
     val status: String = "",
     val category: String = "",
@@ -29,7 +29,9 @@ internal data class InboxFilter(
     val assigned: Boolean = false,
     val unread: Boolean = false
 ) {
-    fun args(a: Account, counts: Boolean = false): Map<String, String> = buildMap {
+    internal fun fields() = listOf(app, status, category, platform, assigned.toString(), unread.toString())
+
+    internal fun args(a: Account, counts: Boolean = false): Map<String, String> = buildMap {
         if (app.isNotBlank()) put("app_id", app)
         if (category.isNotBlank()) put("category", category)
         if (platform.isNotBlank()) put("platform", platform)
@@ -38,6 +40,11 @@ internal data class InboxFilter(
             if (status.isNotBlank()) put("status", status)
             if (unread && a.has("support-read-state")) put("unread", "true")
         }
+    }
+
+    internal companion object {
+        fun from(fields: List<String>) = InboxFilter(fields[0], fields[1], fields[2], fields[3],
+            fields[4].toBoolean(), fields[5].toBoolean())
     }
 }
 

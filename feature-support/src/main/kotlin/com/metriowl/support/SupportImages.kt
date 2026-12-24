@@ -65,11 +65,11 @@ internal fun preparePhoto(bitmap: Bitmap, maxBytes: Int): PreparedPhoto {
     var image by remember(a, id) { mutableStateOf<Bitmap?>(null) }
     val run = action()
     val label = tr("View image", "Bild ansehen")
-    TextButton({ run {
+    InlineButton(label, Online.current) { run {
         image = withContext(Dispatchers.IO) {
             decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(api.picture(a, id))))
         }
-    } }, enabled = Online.current) { Text(label) }
+    } }
     image?.let { bitmap ->
         Dialog({ image = null }) {
             var zoom by remember { mutableFloatStateOf(1f) }

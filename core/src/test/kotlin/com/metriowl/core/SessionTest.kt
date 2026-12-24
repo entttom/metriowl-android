@@ -39,6 +39,28 @@ class SessionTest {
         assertFalse(memory.load("session")!!.has("access_token"))
     }
 
+    @Test fun launchAnimationIsOnUntilSwitchedOffAndStaysOff() = runBlocking {
+        api.start()
+        assertTrue(api.launchAnimation.value)
+        api.setLaunchAnimation(false)
+        withTimeout(5_000) { while (memory.option("launchAnimation") != "false") delay(10) }
+        val restarted = Client(memory)
+        restarted.start()
+        assertFalse(restarted.launchAnimation.value)
+    }
+
+    @Test fun storeCountryCodesBecomeNames() {
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.GERMANY)
+            assertEquals("Deutschland", country("DEU"))
+            assertEquals("Österreich", country("AT"))
+        } finally { java.util.Locale.setDefault(before) }
+        assertEquals("", country(""))
+        assertEquals("??", country("??"))
+        assertEquals("XQZ", country("XQZ"))
+    }
+
     @Test fun cacheFirstThenEtag() = runBlocking {
         val a = start()
         memory.write(a.key, home.path, Snapshot(json("data" to json("rating" to 4)), tag = "v1"))

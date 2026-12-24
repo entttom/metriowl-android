@@ -1,11 +1,17 @@
 package com.metriowl.home
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.metriowl.core.*
 import com.metriowl.designsystem.*
@@ -32,7 +38,7 @@ internal fun tasks(a: Account, data: JSONObject, app: String): List<TaskGroup> =
     if (a.can("reviews:read")) {
         val mine = data.obj("reviews").str("topScope") == "mine"
         val scope = if (mine) "mine" else "open"
-        val title = if (mine) tr("My reviews", "Meine Rezensionen") else tr("Open reviews", "Offene Rezensionen")
+        val title = if (mine) tr("My reviews", "Meine Reviews") else tr("Open reviews", "Offene Reviews")
         group("reviews", title, scope, "reviews/$app/$scope") { "review/${it.str("id")}" }
     }
     if (a.admin && a.can("reviews:publish")) {
@@ -79,7 +85,6 @@ private fun percentage(value: Double) = if (value.isFinite()) NumberFormat.getPe
 @Composable fun Today(initial: String = "") {
     val a = Session.current
     val api = Api.current
-    val go = Navigate.current
     val option = "home:${a.key}"
     // A search result selects its app immediately. Never issue an interim all-apps request while reading a preference.
     var selected by rememberSaveable(option, initial) { mutableStateOf<String?>(initial.ifBlank { null }) }
@@ -94,8 +99,8 @@ private fun percentage(value: Double) = if (value.isFinite()) NumberFormat.getPe
     LaunchedEffect(app, result.error?.status) {
         if (app.isNotEmpty() && result.error?.status in listOf(403, 404)) selected = ""
     }
-    Page(tr("Today", "Heute")) {
-        Heading(a.name)
+    Page(tr("Today", "Heute"), 1180.dp) {
+        Text(a.name, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (a.demo) Sub(tr("The demo doesn't send notifications.", "Die Demo sendet keine Mitteilungen."))
         if (selected == null) return@Page
         Choice("App", app, apps) { selected = it }
@@ -111,23 +116,34 @@ private fun percentage(value: Double) = if (value.isFinite()) NumberFormat.getPe
             return@Page
         }
         val groups = tasks(a, result.data, app)
-        if (groups.isEmpty()) Empty(tr("You're all caught up.", "Alles erledigt."))
-        for (group in groups) {
-            Panel {
-                TextButton({ go(group.route) }) { Text("${group.title} · ${group.count}  ›") }
-                for (item in group.items) {
-                    Column(Modifier.fillMaxWidth().clickable { go(group.detail(item)) }.padding(vertical = 8.dp)) {
-                        Heading(item.str("appName"))
-                        val stars = item.optInt("rating").takeIf { it in 1..5 }?.let { "$it ★ · " }.orEmpty()
-                        Sub(stars + timestamp(item.str("at")))
-                        Text(item.str("preview"))
-                    }
-                }
+        val figures = todayFigures(a, result.data)
+        val summary = figures.rating != null || figures.earnings != null || figures.goal != null
+        BoxWithConstraints {
+            // Work and figures side by side as soon as both columns stay readable.
+            if (summary && maxWidth >= 820.dp) Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Column(Modifier.weight(1.2f), verticalArrangement = Arrangement.spacedBy(12.dp)) { Work(groups) }
+                Column(Modifier.weight(1f)) { SummaryRings(figures, app) }
+            } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Work(groups)
+                if (summary) SummaryRings(figures, app)
             }
         }
-        val figures = todayFigures(a, result.data)
-        if (figures.rating != null || figures.earnings != null || figures.goal != null) {
-            SummaryRings(figures, app)
+    }
+}
+
+@Composable private fun Work(groups: List<TaskGroup>) {
+    val go = Navigate.current
+    if (groups.isEmpty()) Panel { Empty(tr("You're all caught up.", "Alles erledigt.")) }
+    for (group in groups) Panel {
+        PanelLink(group.title, group.count) { go(group.route) }
+        for (item in group.items) {
+            HorizontalDivider()
+            Column(Modifier.fillMaxWidth().clickable { go(group.detail(item)) }.padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                TitleRow(item.str("appName"), timestamp(item.str("at")))
+                Stars(item.optInt("rating"))
+                Preview(item.str("preview"), 2)
+            }
         }
     }
 }
@@ -138,7 +154,9 @@ private fun percentage(value: Double) = if (value.isFinite()) NumberFormat.getPe
     val rating = figures.rating
     val goal = figures.goal
     Panel {
-        Actions {
+        Heading(tr("At a glance", "Auf einen Blick"))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (rating != null) {
                 val average = rating.optDouble("average")
                 Ring(tr("Rating", "Bewertung"), figure(average), average / 5, animated, slot = 0) {
@@ -162,12 +180,17 @@ private fun percentage(value: Double) = if (value.isFinite()) NumberFormat.getPe
         }
         figures.earnings?.let { money ->
             val change = money.optDouble("change")
-            val delta = if (change.isFinite()) " · ${sign(change)}${percentage(change)}" else ""
-            TextButton({ go("numbers/$app/sales") }) {
-                Text("${figure(money.optDouble("value"))} ${money.str("currency")}$delta  ›")
+            val delta = if (change.isFinite()) "${sign(change)}${percentage(change)}" else ""
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth().clickable { go("numbers/$app/sales") }.heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Fact(tr("Earnings", "Einnahmen") + " · " + day(figures.lastDay),
+                        "${figure(money.optDouble("value"))} ${money.str("currency")}", delta)
+                    if (change.isFinite()) Sub(tr("Compared with one week earlier", "Verglichen mit dem gleichen Tag der Vorwoche"))
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Sub(tr("Earnings", "Erlös") + " · " + day(figures.lastDay))
-            if (change.isFinite()) Sub(tr("Compared with one week earlier", "Verglichen mit dem gleichen Tag der Vorwoche"))
         }
     }
 }

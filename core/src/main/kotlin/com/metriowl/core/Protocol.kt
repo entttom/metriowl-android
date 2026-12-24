@@ -35,6 +35,22 @@ fun JSONObject.strings(key: String): Set<String> = optJSONArray(key).let { a ->
 }
 val language get() = if (Locale.getDefault().language == "de") "de" else "en"
 fun tr(en: String, de: String) = if (language == "de") de else en
+/** Name of a country in the language of the app. The stores send two- or three-letter codes ("DE", "DEU"). */
+fun country(code: String): String {
+    val iso2 = if (code.length == 3) Locale.getISOCountries().firstOrNull {
+        runCatching { Locale.Builder().setRegion(it).build().isO3Country }.getOrNull() == code
+    } else code.takeIf { code.matches(Regex("[A-Za-z]{2}")) }
+    if (iso2 == null) return code
+    return Locale.Builder().setRegion(iso2).build().getDisplayCountry(Locale.forLanguageTag(language)).ifBlank { code }
+}
+/** The API names platforms in lower case ("ios"); older servers in upper case. */
+fun platform(code: String) = when (code.lowercase(Locale.ROOT)) {
+    "ios" -> "iOS"
+    "ipados" -> "iPadOS"
+    "macos" -> "macOS"
+    "android" -> "Android"
+    else -> code
+}
 fun bytes(n: Int) = ByteArray(n).also { SecureRandom().nextBytes(it) }
 fun ByteArray.b64(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(this)
 fun String.unbase(): ByteArray = Base64.getUrlDecoder().decode(this)

@@ -62,6 +62,7 @@ fun WorkList(
     include: (JSONObject) -> Boolean = { true },
     controls: @Composable ColumnScope.() -> Unit,
     empty: @Composable () -> Unit = { Empty() },
+    footer: (@Composable () -> Unit)? = null,
     row: @Composable (JSONObject, Boolean) -> Unit
 ) {
     val account = Session.current
@@ -79,7 +80,7 @@ fun WorkList(
 
     key(request) {
         LazyColumn(
-            Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp),
+            Modifier.fillMaxSize().wrapContentWidth().widthIn(max = PageWidth), contentPadding = PaddingValues(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item("controls") {
@@ -100,6 +101,7 @@ fun WorkList(
                     }
                 }
             }
+            if (footer != null && page.value != null && !past.next(next)) item("footer") { footer() }
         }
     }
 }

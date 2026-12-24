@@ -196,7 +196,7 @@ fun widgetTitle(card: Card) = when (card) {
     Heading(tr("Display", "Anzeige"))
     Toggle(tr("Compare with the period before", "Vergleich mit dem Zeitraum davor"), s.comparison) { change(s.copy(comparison = it)) }
     Toggle(tr("Trend (medium and large)", "Verlauf (ab mittlerer Größe)"), s.trend) { change(s.copy(trend = it)) }
-    Toggle(tr("Monthly goal (earnings only)", "Monatsziel (nur bei Erlösen)"), s.goal,
+    Toggle(tr("Monthly goal (earnings only)", "Monatsziel (nur bei Einnahmen)"), s.goal,
         enabled = s.metric == "earnings" && account.finance) { change(s.copy(goal = it)) }
     if (account.finance) Amounts(s, change)
 }

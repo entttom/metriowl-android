@@ -1,12 +1,19 @@
 package com.metriowl.reviews
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalUriHandler
@@ -25,6 +32,7 @@ private val neighbors = WorkNeighbors("review")
     val go = Navigate.current
     val bar = Bar.current
     val run = action()
+    val haptics = LocalHapticFeedback.current
     val views = workOptions(Op.reviews_views_list)
     val apps = appChoices()
     var filter by remember(a, app, extra) { mutableStateOf<String?>(null) }
@@ -48,6 +56,7 @@ private val neighbors = WorkNeighbors("review")
             val id = row.str("id")
             val result = api.write(a, Call(quick.op, id), quick.payload(row), refresh = false)
             try {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 if (quick == Quick.Claim && !result.optBoolean("changed")) return@run
                 if (bar.showSnackbar(quick.title, tr("Undo", "Rückgängig"), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
                     val body = if (quick == Quick.Claim) json("editVersion" to result.getInt("editVersion")) else null
@@ -71,9 +80,11 @@ private val neighbors = WorkNeighbors("review")
                         if (filter in choices) choices else choices + ("custom" to tr("Custom", "Eigene Filter"))) {
                         if (it != "custom") select(it)
                     }
-                    TextButton({ expanded = !expanded }) { Text("Filter") }
+                    FilterChip(expanded, { expanded = !expanded }, { Text("Filter") },
+                        leadingIcon = { Icon(OwlIcons.Filter, null, Modifier.size(18.dp)) })
                     if (a.admin && a.can("reviews:publish")) {
-                        TextButton({ go("approvals") }) { Text(tr("Approvals", "Freigaben")) }
+                        AssistChip({ go("approvals") }, { Text(tr("Approvals", "Freigaben")) },
+                            leadingIcon = { Icon(Icons.Default.CheckCircle, null, Modifier.size(18.dp)) })
                     }
                 }
                 if (params.isNotEmpty()) Actions {
@@ -82,7 +93,7 @@ private val neighbors = WorkNeighbors("review")
                         params["rating"]?.let { "$it ★" }, statuses[params["status"]],
                         priorities[params["priority"]], params["language"]
                     ).joinToString(" · "))
-                    TextButton({ select("") }) { Text(tr("Reset", "Zurücksetzen")) }
+                    InlineButton(tr("Reset", "Zurücksetzen")) { select("") }
                 }
                 if (expanded) Filters(params, apps, summary.data, ::select)
             }
@@ -122,33 +133,43 @@ private val neighbors = WorkNeighbors("review")
 }
 
 @Composable private fun Details(row: JSONObject, full: Boolean) {
-    val rating = row.optInt("rating")
-    Heading("$rating ★  ${row.str("appName")}  ${row.str("appVersion")}")
     val date = row.str("reviewDate")
-    Sub(listOf(
-        row.str("territory"), row.str("platform"), row.str("device"),
-        if (full) eventTime(date) else age(date), statuses[row.str("status")].orEmpty(),
-        priorities[row.str("priority")].orEmpty(), row.str("assigneeName").ifBlank {
+    val priority = row.str("priority")
+    TitleRow(row.str("appName"), if (full) eventTime(date) else age(date), FontWeight.Bold, MaterialTheme.typography.titleMedium)
+    Stars(row.optInt("rating"))
+    Sub(listOf(row.str("appVersion"), platform(row.str("platform")), country(row.str("territory")), row.str("device"))
+        .filter(String::isNotBlank).joinToString(" · "))
+    if (row.str("title").isNotBlank()) Text(row.str("title"), fontWeight = FontWeight.SemiBold)
+    if (full) Text(row.str("body")) else Preview(row.str("body"), 5)
+    Pills {
+        Pill(statuses[row.str("status")].orEmpty(), if (row.str("status") in setOf("new", "imported")) Tone.Accent else Tone.Neutral)
+        Pill(priorities[priority].orEmpty().let { if (it.isBlank()) "" else tr("Priority: ", "Priorität: ") + it },
+            if (priority in setOf("high", "urgent")) Tone.Warning else Tone.Neutral)
+        Pill(row.str("assigneeName").ifBlank {
             if (row.str("assignedUserId").isBlank()) tr("Unassigned", "Nicht zugewiesen") else tr("Assigned", "Zugewiesen")
-        }
-    ).filter(String::isNotBlank).joinToString(" · "))
-    if (row.str("title").isNotBlank()) Heading(row.str("title"))
-    Text(if (full) row.str("body") else row.str("body").let { if (it.length <= 240) it else it.take(240).dropLastWhile(Char::isHighSurrogate) + "…" })
+        })
+    }
 }
 
 @Composable private fun ReviewRow(row: JSONObject, options: List<Quick>, perform: (Quick) -> Unit) {
     val go = Navigate.current
-    var expanded by remember { mutableStateOf(false) }
-    fun use(item: Quick) { expanded = false; perform(item) }
-    Panel {
-        Column(Modifier.fillMaxWidth().clickable { go("review/${row.str("id")}") }.semantics(mergeDescendants = true) {
+    val id = row.str("id")
+    var open by remember { mutableStateOf(false) }
+    fun use(item: Quick) { open = false; perform(item) }
+    Box {
+        Panel({ go("review/$id") }, Modifier.semantics {
             customActions = options.map { item -> CustomAccessibilityAction(item.title) { use(item); true } }
         }.pointerInput(row, options) {
-            if (options.isNotEmpty()) detectHorizontalDragGestures { _, _ -> expanded = true }
-        }) { Details(row, false) }
-        if (options.isNotEmpty()) Actions {
-            TextButton({ expanded = !expanded }) { Text(tr("Actions", "Aktionen")) }
-            if (expanded) options.forEach { item -> OutlinedButton({ use(item) }) { Text(item.title) } }
+            if (options.isNotEmpty()) detectHorizontalDragGestures { _, _ -> open = true }
+        }, selected = Selection.current == id) {
+            Column(Modifier.padding(end = if (options.isNotEmpty()) 28.dp else 0.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) { Details(row, false) }
+        }
+        if (options.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp)) {
+            IconButton({ open = true }) { Icon(Icons.Default.MoreVert, tr("Actions", "Aktionen")) }
+            DropdownMenu(open, { open = false }) {
+                options.forEach { item -> DropdownMenuItem({ Text(item.title) }, { use(item) }) }
+            }
         }
     }
 }
@@ -166,6 +187,7 @@ private val neighbors = WorkNeighbors("review")
     val writable = details.writable && Online.current
     val work = a.mayHandle(row) && rights.optBoolean("work")
     val edit = work && a.can("reviews:write")
+    val haptics = LocalHapticFeedback.current
     var noteFocused by remember(id) { mutableStateOf(false) }
     neighbors.Shortcuts(id)
 
@@ -178,12 +200,15 @@ private val neighbors = WorkNeighbors("review")
         }
         Status(details)
         if (row.str("id") != id) return@Page
-        Panel { Details(row, true) }
+        Panel {
+            Details(row, true)
+            val labels = row.list("labels")
+            if (labels.isNotEmpty()) Pills { labels.forEach { Pill(it.str("name")) } }
+        }
         if (row.str("publishedResponse").isNotBlank()) Panel {
             Heading(tr("Store response", "Store-Antwort"))
             Text(row.str("publishedResponse"))
         }
-        Sub(row.list("labels").joinToString(" · ") { it.str("name") })
         context.data.list("translations").filter { it.str("draftId").isBlank() }.forEach {
             Sub("${it.str("targetLanguage")}: ${it.str("body")}")
         }
@@ -192,17 +217,19 @@ private val neighbors = WorkNeighbors("review")
                 api.write(a, Call(Op.reviews_review_translate, id), json("targetLanguage" to language))
             } }, enabled = writable) { Text(tr("Translate", "Übersetzen")) }
         }
-        if (a.can("reviews:write") && rights.optBoolean("claim")) {
-            OutlinedButton({ run {
+        val claim = a.can("reviews:write") && rights.optBoolean("claim")
+        if (claim || edit && writable) Actions {
+            if (claim) FilledTonalButton({ run {
                 api.write(a, Call(Op.reviews_review_claim, id), json("editVersion" to row.getInt("editVersion")))
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
             } }, enabled = writable && !row.isNull("editVersion")) { Text(Quick.Claim.title) }
+            if (edit && writable) EditControls(row)
         }
-        if (edit && writable) EditControls(row)
         if (work && a.has("review-notes") && a.can("notes:write")) {
             val note = rememberEditorText("review-note:$id")
             OutlinedTextField(note.value, note::change, Modifier.fillMaxWidth().onFocusChanged { noteFocused = it.isFocused }, enabled = note.ready,
                 label = { Text(tr("Internal note", "Interne Notiz")) })
-            TextButton({ run {
+            FilledTonalButton({ run {
                 val text = note.value
                 api.write(a, Call(Op.reviews_review_note_add, id), json("body" to text))
                 if (note.value == text) note.change("")
@@ -214,8 +241,10 @@ private val neighbors = WorkNeighbors("review")
             work && rights.optBoolean("respond") && a.can("responses:write")) {
             Composer(row, writable, approval, context.data.list("translations"), noteFocused)
         }
-        if (a.admin) TextButton({ browser.openUri("${a.site}/reviews/$id") }) {
-            Text(tr("Manage assignments on the web", "Zuweisungen im Web verwalten"))
+        if (a.admin) Panel {
+            LinkRow(tr("Manage assignments on the web", "Zuweisungen im Web verwalten"), external = true) {
+                browser.openUri("${a.site}/reviews/$id")
+            }
         }
         if (!sidePanePresent) Related(id, row)
     }
@@ -229,26 +258,24 @@ private val neighbors = WorkNeighbors("review")
     val labels = workOptions(Op.reviews_labels_list)
     val active = row.list("labels").map { it.str("id") }
     val status = row.str("status")
-    Actions {
-        Choice(tr("Priority", "Priorität"), row.str("priority"), priorities) { value ->
-            run { api.write(a, Call(Op.reviews_review_priority_set, id), json("priority" to value)) }
+    Choice(tr("Priority", "Priorität"), row.str("priority"), priorities) { value ->
+        run { api.write(a, Call(Op.reviews_review_priority_set, id), json("priority" to value)) }
+    }
+    if (status !in closed && status != "awaiting_approval") {
+        Choice("Status", statuses[status].orEmpty(), mapOf("no_reply" to Quick.Done.title, "ignored" to tr("Ignore", "Ignorieren"))) { value ->
+            run { api.write(a, Call(Op.reviews_review_status_set, id), json("status" to value)) }
         }
-        if (status !in closed && status != "awaiting_approval") {
-            Choice("Status", statuses[status].orEmpty(), mapOf("no_reply" to Quick.Done.title, "ignored" to tr("Ignore", "Ignorieren"))) { value ->
-                run { api.write(a, Call(Op.reviews_review_status_set, id), json("status" to value)) }
-            }
-        } else if (status in setOf("ignored", "no_reply") && a.has("review-notes")) {
-            TextButton({ run { api.write(a, Call(Op.reviews_review_reopen, id)) } }) { Text(tr("Reopen", "Wieder öffnen")) }
-        }
-        if (isSnoozed(row)) TextButton({ run { api.write(a, Call(Op.reviews_review_unsnooze, id)) } }) {
-            Text(tr("End snooze", "Zurückstellung beenden"))
-        }
-        if (labels.isNotEmpty()) Choice("Label", "", labels.associate {
-            it.str("id") to (if (it.str("id") in active) "− " else "+ ") + it.str("name")
-        }) { label ->
-            run { api.write(a, Call(Op.reviews_review_label_set, id),
-                json("labelId" to label, "mode" to if (label in active) "remove" else "add")) }
-        }
+    } else if (status in setOf("ignored", "no_reply") && a.has("review-notes")) {
+        TextButton({ run { api.write(a, Call(Op.reviews_review_reopen, id)) } }) { Text(tr("Reopen", "Wieder öffnen")) }
+    }
+    if (isSnoozed(row)) TextButton({ run { api.write(a, Call(Op.reviews_review_unsnooze, id)) } }) {
+        Text(tr("End snooze", "Zurückstellung beenden"))
+    }
+    if (labels.isNotEmpty()) Choice("Label", "", labels.associate {
+        it.str("id") to (if (it.str("id") in active) "− " else "+ ") + it.str("name")
+    }) { label ->
+        run { api.write(a, Call(Op.reviews_review_label_set, id),
+            json("labelId" to label, "mode" to if (label in active) "remove" else "add")) }
     }
 }
 
@@ -269,16 +296,28 @@ private val neighbors = WorkNeighbors("review")
     }
     val history = row.list("history")
     if (history.isNotEmpty()) Heading(tr("History", "Verlauf"))
-    history.forEach {
-        Sub(listOf(eventTime(it.str("createdAt")), historyTitle(it.str("event")), it.str("userName"))
-            .filter(String::isNotBlank).joinToString(" · "))
+    if (history.isNotEmpty()) Panel {
+        history.forEach {
+            Fact(listOf(historyTitle(it.str("event")), it.str("userName")).filter(String::isNotBlank).joinToString(" · "),
+                "", eventTime(it.str("createdAt")))
+        }
     }
     val past = journey.data.list("reviews").filterNot { it.str("id") == id }
     if (past.isNotEmpty()) Heading(tr("Earlier reviews", "Frühere Reviews"))
-    past.forEach { Panel { Text(it.str("body")); Sub(it.str("publishedResponseBody")) } }
+    past.forEach { Example(it) }
     val examples = (similar.data.list("publishedExamples") + similar.data.list("similarReviews")).distinctBy { it.str("id") }
     if (examples.isNotEmpty()) Heading(tr("Similar reviews", "Ähnliche Reviews"))
-    examples.forEach { Panel { Text(it.str("body")); Sub(it.str("publishedResponseBody")) } }
+    examples.forEach { Example(it) }
+}
+
+@Composable private fun Example(review: JSONObject) = Panel {
+    Stars(review.optInt("rating"))
+    Text(review.str("body"))
+    if (review.str("publishedResponseBody").isNotBlank()) {
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        Text(tr("Reply in the store", "Antwort im Store"), style = MaterialTheme.typography.labelMedium)
+        Sub(review.str("publishedResponseBody"))
+    }
 }
 
 private fun historyTitle(event: String) = when (event.substringAfterLast('.')) {
@@ -309,10 +348,15 @@ private fun historyTitle(event: String) = when (event.substringAfterLast('.')) {
         empty = { Empty(tr("No approvals pending.", "Keine Freigaben offen.")) }
     ) { row, _ ->
         Panel({ go("review/${row.str("reviewId")}/${row.str("id")}") }) {
+            val gate = row.obj("qualityGate").str("status")
             Details(row.obj("review"), false)
-            HorizontalDivider()
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            Text(tr("Proposed reply", "Vorgeschlagene Antwort"), fontWeight = FontWeight.SemiBold)
             Text(row.str("body"))
-            Sub("${row.str("requestedByName")} · ${gateTitle(row.obj("qualityGate").str("status"))}")
+            Pills {
+                Pill(gateTitle(gate), when (gate) { "pass" -> Tone.Good; "warning", "block" -> Tone.Warning; else -> Tone.Neutral })
+                Pill(row.str("requestedByName"))
+            }
         }
     }
 }

@@ -1,7 +1,11 @@
 package com.metriowl.search
 
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.metriowl.core.*
 import com.metriowl.designsystem.*
 import kotlinx.coroutines.delay
@@ -57,7 +61,7 @@ private fun date(value: String): String = runCatching {
             if (catalog.error != null || catalog.busy) Status(catalog)
             if (apps.isNotEmpty()) Heading("Apps")
             for (app in apps) {
-                Panel({ go(destination(app, Op.apps_app_list)) }) { Text(app.str("name")) }
+                Panel { LinkRow(app.str("name")) { go(destination(app, Op.apps_app_list)) } }
             }
 
             var ready by remember { mutableStateOf(false) }
@@ -78,25 +82,23 @@ private fun date(value: String): String = runCatching {
                     val result = fetch(call.copy(args = call.args + ("cursor" to cursor)))
                     results += result
                     if (result.rows.isNotEmpty() || result.busy || result.error != null) {
-                        if (!heading) Heading(if (review) tr("Reviews", "Rezensionen") else "Support")
+                        if (!heading) Heading(if (review) "Reviews" else "Support")
                         heading = true
                     }
                     if (result.error != null || result.busy) Status(result)
                     for (item in result.rows) {
                         Panel({ go(destination(item, call.op)) }) {
-                            Heading(item.str("appName"))
-                            if (review) Sub("${item.str("rating")} ★ · ${date(item.str("reviewDate"))}")
-                            else Sub(date(item.str("lastMessageAt")))
+                            TitleRow(item.str("appName"), date(item.str(if (review) "reviewDate" else "lastMessageAt")), FontWeight.Bold)
+                            if (review) Stars(item.optInt("rating"))
                             val title = item.str(if (review) "title" else "subject")
-                            if (title.isNotBlank()) Text(title)
-                            val body = item.str(if (review) "body" else "preview")
-                            if (body.isNotBlank()) Sub(body.take(180) + if (body.length > 180) "…" else "")
+                            if (title.isNotBlank()) Text(title, fontWeight = FontWeight.SemiBold)
+                            Preview(item.str(if (review) "body" else "preview"), 3)
                         }
                     }
                     val next = result.value?.cursor.orEmpty()
                     if (next.isNotBlank() && next !in pages && cursor == pages.last()) {
                         TextButton({ if (next !in pages) pages.add(next) }) {
-                            Text(if (review) tr("More reviews", "Weitere Rezensionen") else tr("More conversations", "Weitere Gespräche"))
+                            Text(if (review) tr("More reviews", "Weitere Reviews") else tr("More conversations", "Weitere Gespräche"))
                         }
                     }
                 }

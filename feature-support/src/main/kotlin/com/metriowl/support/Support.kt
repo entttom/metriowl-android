@@ -1,14 +1,26 @@
 package com.metriowl.support
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -19,19 +31,25 @@ import org.json.JSONObject
 
 private val neighbors = WorkNeighbors("chat")
 
-@Composable fun Inbox(initial: String, extra: String = "") {
+/** Filters per list, kept above the panes so that folding or resizing the window does not reset them. */
+typealias InboxFilters = androidx.compose.runtime.snapshots.SnapshotStateMap<String, InboxFilter>
+
+@Composable fun rememberInboxFilters(): InboxFilters = rememberSaveable(saver = Saver<InboxFilters, ArrayList<ArrayList<String>>>(
+    save = { map -> ArrayList(map.map { (key, value) -> ArrayList(listOf(key) + value.fields()) }) },
+    restore = { rows -> mutableStateMapOf<String, InboxFilter>().apply {
+        rows.forEach { put(it.first(), InboxFilter.from(it.drop(1))) }
+    } }
+)) { mutableStateMapOf<String, InboxFilter>() }
+
+@Composable fun Inbox(initial: String, extra: String = "", filters: InboxFilters = rememberInboxFilters()) {
     val a = Session.current
     val go = Navigate.current
     val browser = LocalUriHandler.current
     val all = mapOf("" to tr("All", "Alle"))
-    var app by rememberSaveable(initial) { mutableStateOf(initial) }
-    var status by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf("") }
-    var platform by rememberSaveable { mutableStateOf("") }
-    var assigned by rememberSaveable { mutableStateOf(false) }
-    var unread by rememberSaveable(extra) { mutableStateOf(extra == "unread") }
+    val slot = "$initial/$extra"
+    val filter = filters[slot] ?: InboxFilter(app = initial, unread = extra == "unread")
+    fun change(next: InboxFilter) { filters[slot] = next }
     val read = a.has("support-read-state")
-    val filter = InboxFilter(app, status, category, platform, assigned, unread)
     val counts = fetch(Call(Op.support_counts_get, args = filter.args(a, counts = true)))
     val catalog = appCatalog(a.has("support-apps"))
     val apps = mapOf("" to tr("All apps", "Alle Apps")) +
@@ -43,42 +61,48 @@ private val neighbors = WorkNeighbors("chat")
                 "$label: ${counts.data.optInt(if (key == "waiting_for_user") "waitingForUser" else key)}"
             })
             Actions {
-                Choice("App", app, apps) { app = it }
-                Choice("Status", status, all + statuses) { status = it }
-            }
-            Actions {
-                Choice(tr("Category", "Kategorie"), category, all + categories) { category = it }
-                Choice(tr("Platform", "Plattform"), platform, all + platforms) { platform = it }
-            }
-            Actions {
-                if (a.has("support-search")) FilterChip(assigned, { assigned = !assigned },
-                    { Text(tr("Assigned to me", "Mir zugewiesen")) })
-                if (read) FilterChip(unread, { unread = !unread }, {
+                if (read) FilterChip(filter.unread, { change(filter.copy(unread = !filter.unread)) }, {
                     val count = if (counts.value == null) "" else " · ${counts.data.optInt("unread")}"
                     Text(tr("Unread", "Ungelesen") + count)
                 })
+                if (a.has("support-search")) FilterChip(filter.assigned, { change(filter.copy(assigned = !filter.assigned)) },
+                    { Text(tr("Assigned to me", "Mir zugewiesen")) })
             }
-            if (a.admin) TextButton({ browser.openUri("${a.site}/support/announcements") }) {
-                Text(tr("Manage announcements on the web", "Ankündigungen im Web verwalten"))
+            Actions {
+                Choice("App", filter.app, apps) { change(filter.copy(app = it)) }
+                Choice("Status", filter.status, all + statuses) { change(filter.copy(status = it)) }
+                Choice(tr("Category", "Kategorie"), filter.category, all + categories) { change(filter.copy(category = it)) }
+                Choice(tr("Platform", "Plattform"), filter.platform, all + platforms) { change(filter.copy(platform = it)) }
             }
         },
         empty = {
             if (a.has("support-apps") && catalog.value != null && catalog.rows.isEmpty()) {
                 Empty(tr("Receive messages from people using your apps. Set up in-app support on the web.",
                     "Hier erhältst du Nachrichten aus deinen Apps. In-App-Support im Web einrichten."))
-                TextButton({ browser.openUri("${a.site}/support") }) { Text(tr("Open in browser", "Im Web öffnen")) }
+                Panel { LinkRow(tr("Open in browser", "Im Web öffnen"), external = true) { browser.openUri("${a.site}/support") } }
             } else Empty()
+        },
+        footer = {
+            if (a.admin) Panel {
+                LinkRow(tr("Manage announcements on the web", "Ankündigungen im Web verwalten"), external = true) {
+                    browser.openUri("${a.site}/support/announcements")
+                }
+            }
         }
     ) { row, _ ->
-        Panel({ go("chat/${row.str("id")}") }) {
+        val id = row.str("id")
+        Panel({ go("chat/$id") }, selected = Selection.current == id) {
             val fresh = read && row.optBoolean("unread")
-            if (fresh) Sub(tr("Unread", "Ungelesen"))
-            Text(row.str("subject"), fontWeight = if (fresh) FontWeight.Bold else FontWeight.Medium)
-            Text(row.str("preview"))
-            Sub(listOfNotNull(
-                row.str("appName"), categories[row.str("category")], platforms[row.obj("installation").str("platform")],
-                statuses[row.str("status")], assignee(row, a.user.str("id")), eventTime(row.str("lastMessageAt"))
-            ).filter(String::isNotBlank).joinToString(" · "))
+            TitleRow(row.str("subject").ifBlank { row.str("preview").lineSequence().first().take(80) }.ifBlank { "Support" },
+                eventTime(row.str("lastMessageAt")), if (fresh) FontWeight.Bold else FontWeight.Medium)
+            if (row.str("subject").isNotBlank()) Preview(row.str("preview"), 2)
+            Sub(listOfNotNull(row.str("appName"), categories[row.str("category")],
+                platforms[row.obj("installation").str("platform")]).filter(String::isNotBlank).joinToString(" · "))
+            Pills {
+                if (fresh) Pill(tr("Unread", "Ungelesen"), Tone.Accent)
+                Pill(statuses[row.str("status")].orEmpty(), if (row.str("status") == "resolved") Tone.Good else Tone.Neutral)
+                Pill(assignee(row, a.user.str("id")))
+            }
         }
     }
 }
@@ -147,62 +171,92 @@ private val neighbors = WorkNeighbors("chat")
     }
 
     val scroll = rememberLazyListState()
+    // The newest message is item 0. Follow it only for people who are already at the end of the chat.
+    LaunchedEffect(newest) { if (scroll.firstVisibleItemIndex <= 1) scroll.animateScrollToItem(0) }
     val editor = if (known && write) rememberReplyEditor(
-        id, data.str("appId"), online, aiError.isBlank(),
-        reveal = { scroll.scrollToItem(if (messages.isEmpty()) 1 else 2) }, unavailable = { aiError = it }
+        id, data.str("appId"), online, aiError.isBlank(), unavailable = { aiError = it }
     ) else null
-    LazyColumn(
-        Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item("conversation") {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Heading(data.str("subject").ifBlank { "Support" })
-                Status(thread)
-                if (!known) return@Column
-                val install = data.obj("installation")
-                Sub(listOfNotNull(
-                    data.str("appName"), categories[data.str("category")], platforms[install.str("platform")],
-                    install.str("locale"), statuses[data.str("status")], assignee(data, me)
-                ).filter(String::isNotBlank).joinToString(" · "))
-                if (write && online) Actions {
-                    Choice("Status", data.str("status"), statuses) { value ->
-                        run { api.write(a, Call(Op.support_conversation_status_set, id), json("status" to value)) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val reserve = maxHeight * .6f
+        Column(Modifier.fillMaxSize().wrapContentWidth().widthIn(max = PageWidth)) {
+            Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val install = data.obj("installation")
+                    Column(Modifier.weight(1f)) {
+                        Heading(data.str("subject").ifBlank { "Support" })
+                        if (known) Sub(listOfNotNull(
+                            data.str("appName"), categories[data.str("category")], platforms[install.str("platform")],
+                            install.str("locale")
+                        ).filter(String::isNotBlank).joinToString(" · "))
                     }
-                    val own = data.str("assigneeId") == me
-                    if (me.isNotBlank()) OutlinedButton({ run {
-                        api.write(a, Call(Op.support_conversation_assign, id), json("assignee_id" to if (own) null else me))
-                    } }) { Text(if (own) tr("Unassign", "Zuweisung aufheben") else tr("Claim", "Übernehmen")) }
+                    if (known) ChatMenu(data, me, write && online) { op, body -> run { api.write(a, Call(op, id), body) } }
                 }
-                TextButton({ browser.openUri("${a.site}/support/$id") }) {
-                    Text(if (a.admin) tr("Manage chat on the web", "Chat im Web verwalten")
-                        else tr("Open chat in browser", "Chat im Browser öffnen"))
+                if (known) Pills {
+                    Pill(statuses[data.str("status")].orEmpty(), if (data.str("status") == "resolved") Tone.Good else Tone.Accent)
+                    Pill(assignee(data, me))
                 }
-                if (paging && (latest.busy || latest.error != null)) Status(latest)
+                Status(thread)
+                if (paging && latest.error != null && thread.error == null) Status(latest)
                 if (aiError.isNotBlank()) {
                     Sub(aiError)
-                    TextButton({ aiError = "" }) { Text(tr("Enable AI retry", "KI erneut versuchen")) }
+                    InlineButton(tr("Enable AI retry", "KI erneut versuchen")) { aiError = "" }
                 }
             }
-        }
-        // Put the latest message before the editor, even on compact displays.
-        messages.firstOrNull()?.let { row ->
-            item("message:" + row.str("id")) {
-                Message(row, id, data.str("appId"), !sidePanePresent, aids, online && aiError.isBlank()) { aiError = it }
+            HorizontalDivider()
+            // Oldest at the top, newest at the end next to the reply field, as in every messenger. Short chats start at the top.
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(), state = scroll, reverseLayout = true,
+                contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Top)
+            ) {
+                items(messages, key = { "message:" + it.str("id") }) { row ->
+                    Message(row, id, data.str("appId"), !sidePanePresent, aids, online && aiError.isBlank()) { aiError = it }
+                }
+                if (history.cursor.isNotEmpty() && (part.busy || part.error != null)) item("page-status") {
+                    Column { Status(part) }
+                }
+                val next = part.value?.cursor.orEmpty()
+                if (paging && history.canLoad(next) && !part.busy) item("older") {
+                    OutlinedButton({ history = history.load(messages, next) }) {
+                        Text(tr("Older messages", "Ältere Nachrichten"))
+                    }
+                }
+            }
+            if (editor != null) {
+                HorizontalDivider()
+                // Large text, photos or a restored original must never push the chat off the screen.
+                Column(Modifier.fillMaxWidth().heightIn(max = reserve).verticalScroll(rememberScrollState())) { editor() }
             }
         }
-        if (editor != null) item("reply") { editor() }
-        items(messages.drop(1), key = { "message:" + it.str("id") }) { row ->
-            Message(row, id, data.str("appId"), !sidePanePresent, aids, online && aiError.isBlank()) { aiError = it }
-        }
-        if (history.cursor.isNotEmpty() && (part.busy || part.error != null)) item("page-status") {
-            Column { Status(part) }
-        }
-        val next = part.value?.cursor.orEmpty()
-        if (paging && history.canLoad(next) && !part.busy) item("older") {
-            OutlinedButton({ history = history.load(messages, next) }) {
-                Text(tr("Older messages", "Ältere Nachrichten"))
+    }
+}
+
+@Composable private fun ChatMenu(data: JSONObject, me: String, editable: Boolean, change: (Op, JSONObject) -> Unit) {
+    val a = Session.current
+    val browser = LocalUriHandler.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ open = true }) { Icon(Icons.Default.MoreVert, tr("Status and assignment", "Status und Zuweisung")) }
+        DropdownMenu(open, { open = false }) {
+            if (editable) {
+                val own = data.str("assigneeId") == me
+                if (me.isNotBlank()) DropdownMenuItem(
+                    { Text(if (own) tr("Unassign", "Zuweisung aufheben") else tr("Claim", "Übernehmen")) },
+                    { open = false; change(Op.support_conversation_assign, json("assignee_id" to if (own) null else me)) })
+                HorizontalDivider()
+                statuses.forEach { (key, label) ->
+                    val current = key == data.str("status")
+                    DropdownMenuItem({ Text(label) }, {
+                        open = false
+                        if (!current) change(Op.support_conversation_status_set, json("status" to key))
+                    }, modifier = Modifier.semantics { selected = current },
+                        trailingIcon = if (current) ({ Icon(Icons.Default.Check, null) }) else null)
+                }
+                HorizontalDivider()
             }
+            DropdownMenuItem({ Text(if (a.admin) tr("Manage chat on the web", "Chat im Web verwalten")
+                else tr("Open chat in browser", "Chat im Browser öffnen")) },
+                { open = false; browser.openUri("${a.site}/support/${data.str("id")}") },
+                trailingIcon = { Icon(OwlIcons.Web, null, Modifier.size(18.dp)) })
         }
     }
 }
@@ -214,24 +268,52 @@ private val neighbors = WorkNeighbors("chat")
     val a = Session.current
     val api = Api.current
     val run = action()
-    Panel {
-        Heading(author(row))
-        Sub(eventTime(row.str("createdAt")))
-        if (row.str("body").isNotBlank()) Text(row.str("body"))
-        row.list("attachments").forEach { image -> key(image.str("id")) { ImageAttachment(image.str("id")) } }
-        if (inlineDiagnostics && row.str("authorKind") == "user") {
-            var expanded by rememberSaveable { mutableStateOf(false) }
-            TextButton({ expanded = !expanded }) { Text(tr("Diagnostics", "Diagnose")) }
-            if (expanded) DiagnosticDetails(row.obj("diagnostics"), appId)
+    val internal = row.optBoolean("internal")
+    val fromUser = row.str("authorKind") == "user"
+    val scheme = MaterialTheme.colorScheme
+    // Side, colour, outline and the written author all tell the kinds of message apart.
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (fromUser) Alignment.CenterStart else Alignment.CenterEnd) {
+        Surface(
+            Modifier.padding(start = if (fromUser) 0.dp else 32.dp, end = if (fromUser) 32.dp else 0.dp).widthIn(max = 560.dp),
+            shape = RoundedCornerShape(18.dp, 18.dp, if (fromUser) 18.dp else 4.dp, if (fromUser) 4.dp else 18.dp),
+            color = when {
+                internal -> scheme.surface
+                fromUser -> scheme.surfaceContainer
+                else -> scheme.secondaryContainer
+            },
+            border = if (internal) BorderStroke(1.dp, scheme.outline) else null
+        ) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Wrap {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (internal) Icon(Icons.Default.Lock, null, Modifier.size(14.dp))
+                        Text(author(row), style = MaterialTheme.typography.labelMedium)
+                    }
+                    Sub(eventTime(row.str("createdAt")))
+                }
+                if (row.str("body").isNotBlank()) Text(row.str("body"))
+                var expanded by rememberSaveable { mutableStateOf(false) }
+                var translation by remember(row.str("id")) { mutableStateOf("") }
+                if (translation.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text(translation)
+                }
+                val diagnosable = inlineDiagnostics && fromUser
+                val translatable = aids && mayTranslate(row)
+                val pictures = row.list("attachments")
+                if (pictures.isNotEmpty() || diagnosable || translatable) Wrap(gap = 8.dp) {
+                    pictures.forEach { image -> key(image.str("id")) { ImageAttachment(image.str("id")) } }
+                    if (translatable) InlineButton(tr("Translate", "Übersetzen"), enabled) { run {
+                        try {
+                            translation = api.write(a, Call(Op.support_translate, chatId),
+                                json("target" to language, "text" to row.str("body")), false).str("text")
+                        } catch (e: Failure) { if (e.status == 409) unavailable(e.label()) else throw e }
+                    } }
+                    if (diagnosable) InlineButton(tr("Diagnostics", "Diagnose")) { expanded = !expanded }
+                }
+                if (diagnosable && expanded) DiagnosticDetails(row.obj("diagnostics"), appId)
+            }
         }
-        var translation by remember(row.str("id")) { mutableStateOf("") }
-        if (aids && mayTranslate(row)) TextButton({ run {
-            try {
-                translation = api.write(a, Call(Op.support_translate, chatId),
-                    json("target" to language, "text" to row.str("body")), false).str("text")
-            } catch (e: Failure) { if (e.status == 409) unavailable(e.label()) else throw e }
-        } }, enabled = enabled) { Text(tr("Translate", "Übersetzen")) }
-        if (translation.isNotEmpty()) Text(translation)
     }
 }
 
@@ -249,7 +331,7 @@ private val neighbors = WorkNeighbors("chat")
     val a = Session.current
     val browser = LocalUriHandler.current
     val facts = listOf("platform", "appVersion", "appBuild", "osName", "osVersion", "deviceModel")
-    Sub(facts.map { diagnostic.str(it) }.filter(String::isNotBlank).joinToString(" · "))
+    Sub(facts.map { if (it == "platform") platform(diagnostic.str(it)) else diagnostic.str(it) }.distinct().filter(String::isNotBlank).joinToString(" · "))
     if (!diagnostic.has("recentEvents") && !diagnostic.has("appBuild")) {
         Sub(tr("No further diagnostics were shared.", "Keine weiteren Diagnosedaten übermittelt."))
     }
@@ -259,7 +341,7 @@ private val neighbors = WorkNeighbors("chat")
     events.forEach { Sub("${eventTime(it.str("at"))} · ${it.str("name")}") }
     if (errors.isNotEmpty()) Heading(tr("Recent errors", "Letzte Fehler"))
     errors.forEach { Text("${eventTime(it.str("occurredAt"))} · ${it.str("errorType")}: ${it.str("message")}") }
-    if (a.can("usage:read")) TextButton({ browser.openUri("${a.site}/usage?" + form(mapOf("app" to appId))) }) {
-        Text(tr("Usage analytics on the web", "Nutzungsanalyse im Web"))
+    if (a.can("usage:read")) LinkRow(tr("Usage analytics on the web", "Nutzungsanalyse im Web"), external = true) {
+        browser.openUri("${a.site}/usage?" + form(mapOf("app" to appId)))
     }
 }

@@ -4,7 +4,11 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -17,15 +21,15 @@ import org.json.JSONObject
 import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Intent
-import android.provider.Settings
+import android.provider.Settings as SystemSettings
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 
 
 @Composable private fun Toggle(text: String, on: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = change),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = change)
+        .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f).padding(end = 12.dp))
         Switch(on, null, enabled = enabled)
     }
 }
@@ -42,6 +46,7 @@ import androidx.compose.ui.platform.LocalUriHandler
     var signOut by remember { mutableStateOf(false) }
     var amounts by remember { mutableStateOf(false) }
     val analytics by api.shareUsage.collectAsState()
+    val launchAnimation by api.launchAnimation.collectAsState()
     LaunchedEffect(a.key) {
         amounts = api.store.option("amounts:" + a.key) == "true"
     }
@@ -57,30 +62,42 @@ import androidx.compose.ui.platform.LocalUriHandler
                 else -> tr("Team member", "Teammitglied")
             })
         }
-        Choice(tr("Appearance", "Erscheinung"), theme, mapOf("" to tr("Automatic","Automatisch"),
-            "light" to tr("Light","Hell"), "dark" to tr("Dark","Dunkel"))) { value ->
-            scope.launch { api.store.setOption("theme", value); api.theme.value = value }
-        }
-        if (context.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
-            Choice(tr("App lock", "App-Sperre"), lock.toString(), mapOf("-1" to tr("Off","Aus"), "0" to tr("Immediately","Sofort"),
-                "1" to "1 min", "5" to "5 min", "15" to "15 min")) { value ->
-                scope.launch { api.store.setOption("lock", value); api.lock.value = value.toInt() }
+        Panel {
+            Heading(tr("Display", "Darstellung"))
+            ChoiceRow(tr("Appearance", "Erscheinung"), theme, mapOf("" to tr("Automatic","Automatisch"),
+                "light" to tr("Light","Hell"), "dark" to tr("Dark","Dunkel"))) { value ->
+                scope.launch { api.store.setOption("theme", value); api.theme.value = value }
             }
-        } else Sub(tr("Set a device passcode to enable app lock.", "Für die App-Sperre zuerst einen Gerätecode einrichten."))
-        if (a.finance) Toggle(tr("Show amounts in widgets on the lock screen", "Beträge in Widgets am Sperrbildschirm zeigen"), amounts) {
-            amounts = it
-            scope.launch { api.store.setOption("amounts:" + a.key, it.toString()); api.revision.value++ }
+            Toggle(tr("Launch animation", "Startanimation"), launchAnimation) { api.setLaunchAnimation(it) }
         }
-        if (a.can("notifications:read")) OutlinedButton({ go("notifications") }) { Text(tr("Notification settings", "Mitteilungseinstellungen")) }
-        if (vendorAvailable) Toggle(tr("Share usage statistics", "Nutzungsstatistik teilen"), analytics) {
-            api.setSharing(it)
+        Panel {
+            Heading(tr("Privacy", "Datenschutz"))
+            if (context.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
+                ChoiceRow(tr("App lock", "App-Sperre"), lock.toString(), mapOf("-1" to tr("Off","Aus"), "0" to tr("Immediately","Sofort"),
+                    "1" to "1 min", "5" to "5 min", "15" to "15 min")) { value ->
+                    scope.launch { api.store.setOption("lock", value); api.lock.value = value.toInt() }
+                }
+            } else Sub(tr("Set a device passcode to enable app lock.", "Für die App-Sperre zuerst einen Gerätecode einrichten."))
+            if (a.finance) Toggle(tr("Show amounts in widgets on the lock screen", "Beträge in Widgets am Sperrbildschirm zeigen"), amounts) {
+                amounts = it
+                scope.launch { api.store.setOption("amounts:" + a.key, it.toString()); api.revision.value++ }
+            }
+            if (vendorAvailable) Toggle(tr("Share usage statistics", "Nutzungsstatistik teilen"), analytics) {
+                api.setSharing(it)
+            }
         }
-        OutlinedButton({ go("feedback") }) { Text(tr("Help & feedback","Hilfe und Feedback")) }
-        if (a.admin) TextButton({ browser.openUri(a.site + "/settings") }) {
-            Text(tr("Manage workspace in browser", "Arbeitsbereich im Web verwalten"))
+        Panel {
+            if (a.can("notifications:read")) LinkRow(tr("Notification settings", "Mitteilungseinstellungen")) { go("notifications") }
+            LinkRow(tr("Help & feedback","Hilfe und Feedback")) { go("feedback") }
+            if (a.admin) LinkRow(tr("Manage workspace in browser", "Arbeitsbereich im Web verwalten"), external = true) {
+                browser.openUri(a.site + "/settings")
+            }
+            LinkRow(tr("Open in browser","Im Web öffnen"), external = true) { browser.openUri(a.site) }
         }
-        TextButton({ browser.openUri(a.site) }) { Text(tr("Open in browser","Im Web öffnen")) }
-        Button({ signOut = true }) { Text(tr("Sign out", "Abmelden")) }
+        OutlinedButton({ signOut = true }, Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+            Text(tr("Sign out", "Abmelden"))
+        }
         if (signOut) AlertDialog(onDismissRequest = { signOut = false },
             title = { Text(tr("Sign out?", "Abmelden?")) },
             text = { Text(tr("This deletes local workspace data and drafts. Sign out before connecting another account.",
@@ -142,7 +159,7 @@ private fun eventLabel(type: String) = when (type) {
     LaunchedEffect(a.key) { badge = api.store.option("badge:" + a.key) != "false" }
     val writable = data.writable && a.can("notifications:write")
     fun save(body: JSONObject) { run { api.write(a, Call(Op.notifications_settings_update), body) } }
-    Page(tr("Notifications", "Mitteilungen")) {
+    Page(tr("Notification settings", "Mitteilungseinstellungen")) {
         Panel {
             Heading(tr("This device", "Dieses Gerät"))
             Toggle(tr("Action count on app icon", "Offene Aktionen am App-Symbol"), badge) {
@@ -156,8 +173,8 @@ private fun eventLabel(type: String) = when (type) {
                     "Dieser Build hat keine Firebase-Konfiguration. Der Posteingang funktioniert trotzdem."))
                 else -> {
                     if (!permitted) Text(tr("Notifications are off on this device.", "Mitteilungen sind auf diesem Gerät deaktiviert."))
-                    OutlinedButton({ context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }) { Text(tr("System settings","Systemeinstellungen")) }
+                    OutlinedButton({ context.startActivity(Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName)) }) { Text(tr("System settings","Systemeinstellungen")) }
                 }
             }
         }
@@ -201,7 +218,7 @@ private fun eventLabel(type: String) = when (type) {
         Panel {
             Heading(tr("Events by channel", "Ereignisse je Kanal"))
             var selected by rememberSaveable { mutableStateOf("push") }
-            Choice(tr("Channel", "Kanal"), selected, channels) { selected = it }
+            ChoiceRow(tr("Channel", "Kanal"), selected, channels) { selected = it }
             for (row in settings.list("matrix").filter { it.str("channel") == selected }) {
                 Toggle(eventLabel(row.str("type")), row.optBoolean("enabled"), writable) { save(cellPatch(row, it)) }
             }
@@ -234,15 +251,17 @@ fun target(item: JSONObject): String = item.notificationDestination()
     fun reset() { while (cursors.size > 1) cursors.removeAt(cursors.lastIndex) }
     Page(tr("Notifications", "Mitteilungen")) {
         Actions {
-            TextButton({ go("notifications") }) { Text(tr("Settings","Einstellungen")) }
-            TextButton({ run { api.write(a, Call(Op.notifications_inbox_read_all)); reset() } }, enabled = writable) {
-                Text(tr("Mark all as read", "Alle als gelesen markieren"))
-            }
+            FilterChip(unread, { unread = !unread; reset() }, { Text(tr("Unread only", "Nur ungelesene")) })
+            Choice(tr("Priority", "Priorität"), filter, linkedMapOf("" to tr("All","Alle"),
+                "action" to tr("Action","Handeln"), "info" to tr("Information","Hinweise"),
+                "report" to tr("Reports","Berichte"))) { filter = it; reset() }
         }
-        Choice(tr("Priority", "Priorität"), filter, linkedMapOf("" to tr("All","Alle"),
-            "action" to tr("Action","Handeln"), "info" to tr("Information","Hinweise"),
-            "report" to tr("Reports","Berichte"))) { filter = it; reset() }
-        Toggle(tr("Unread only", "Nur ungelesene"), unread) { unread = it; reset() }
+        Actions {
+            InlineButton(tr("Mark all as read", "Alle als gelesen markieren"), writable, Icons.Default.Check) {
+                run { api.write(a, Call(Op.notifications_inbox_read_all)); reset() }
+            }
+            InlineButton(tr("Settings","Einstellungen"), icon = Icons.Default.Settings) { go("notifications") }
+        }
         Status(page)
         if (page.value != null && page.rows.isEmpty()) Empty(tr("No notifications.", "Keine Mitteilungen."))
         for (item in page.rows) {
@@ -257,12 +276,17 @@ fun target(item: JSONObject): String = item.notificationDestination()
                     go(route)
                 }
             }) {
-                Sub((if (read) tr("Read", "Gelesen") else tr("Unread", "Ungelesen")) + " · " + eventLabel(item.str("type")))
-                Heading(item.str("title"))
-                item.inboxText().takeIf { it.isNotBlank() }?.let { Text(it) }
-                Sub(runCatching { stamp(java.time.Instant.parse(item.str("createdAt")).toEpochMilli()) }
-                    .getOrDefault(item.str("createdAt")))
-                if (canMark) TextButton(mark) { Text(tr("Mark as read", "Als gelesen markieren")) }
+                TitleRow(item.str("title"), eventTime(item.str("createdAt")), if (read) FontWeight.Medium else FontWeight.Bold)
+                Preview(item.inboxText(), 4)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        Pills {
+                            if (!read) Pill(tr("Unread", "Ungelesen"), Tone.Accent)
+                            Pill(eventLabel(item.str("type")))
+                        }
+                    }
+                    if (canMark) IconButton(mark) { Icon(Icons.Default.Check, tr("Mark as read", "Als gelesen markieren")) }
+                }
             }
         }
         Actions {

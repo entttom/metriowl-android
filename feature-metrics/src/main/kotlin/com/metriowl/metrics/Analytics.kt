@@ -1,6 +1,12 @@
 package com.metriowl.metrics
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.metriowl.core.*
@@ -18,9 +24,9 @@ import java.time.LocalDate
     if (overview.value != null) Panel {
         val report = ratingsReport(overview.data, period, filter)
         if (report.average.isFinite()) {
-            Heading(figure(report.average, 2) + " ★" + delta(report.change, asRatio = false))
-            Text(tr("New reviews: ", "Neue Rezensionen: ") + figure(report.count) + delta(report.countChange))
-            if (report.response.isFinite()) Text(tr("Response rate: ", "Antwortquote: ") + share(report.response))
+            Fact(tr("Average", "Durchschnitt"), figure(report.average, 2) + " ★", changed(report.change, asRatio = false))
+            Fact(tr("New reviews", "Neue Reviews"), figure(report.count), changed(report.countChange))
+            if (report.response.isFinite()) Fact(tr("Response rate", "Antwortquote"), share(report.response))
             if (period.app.isNotEmpty() && !filter) {
                 Sub(tr("Update the server for app-specific trends and response rates.",
                     "Für Verläufe und Antwortquoten pro App bitte den Server aktualisieren."))
@@ -48,13 +54,18 @@ import java.time.LocalDate
             if (total > 0) Panel {
                 for (stars in 5 downTo 1) {
                     val count = counts[stars] ?: 0L
-                    val text = "$stars ★ · ${figure(count.toDouble())} · ${share(count.toDouble() / total)}"
-                    if (a.can("reviews:read") && count > 0) {
-                        TextButton({ go(period.reviewRoute(stars)) }) { Text("$text  ›") }
-                    } else Text(text)
+                    val portion = count.toDouble() / total
+                    val text = "$stars ★ · ${figure(count.toDouble())} · ${share(portion)}"
+                    val open = a.can("reviews:read") && count > 0
+                    Column(Modifier.fillMaxWidth().then(if (open) Modifier.clickable { go(period.reviewRoute(stars)) } else Modifier)
+                        .heightIn(min = 48.dp), verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+                        Text(text)
+                        LinearProgressIndicator({ portion.toFloat() }, Modifier.fillMaxWidth().clearAndSetSemantics {},
+                            gapSize = 0.dp, drawStopIndicator = {})
+                    }
                 }
                 if (a.can("reviews:read")) {
-                    Sub(tr("Tap to see all reviews with that rating.", "Tippen, um alle Rezensionen mit dieser Bewertung zu sehen."))
+                    Sub(tr("Tap to see all reviews with that rating.", "Tippen, um alle Reviews mit dieser Bewertung zu sehen."))
                 }
             } else Sub(tr("No star ratings reported.", "Keine Sternebewertungen gemeldet."))
         }
@@ -68,7 +79,7 @@ import java.time.LocalDate
         if (configured.isEmpty()) {
             Sub(if (period.app.isEmpty()) tr("Usage isn't configured for the apps shown.", "Für die gezeigten Apps ist keine Nutzungsanalyse eingerichtet.")
                 else tr("Usage isn't configured for this app.", "Für diese App ist keine Nutzungsanalyse eingerichtet."))
-            WebLink("usage/setup", tr("Set up usage on the web", "Nutzung im Web einrichten"))
+            Panel { WebLink("usage/setup", tr("Set up usage on the web", "Nutzung im Web einrichten")) }
         } else {
             val rows = configured.values.toList()
             Panel {
@@ -76,8 +87,8 @@ import java.time.LocalDate
                 val previous = rows.sumMetric("activeInstallations", period.days, previous = true)
                 val sessions = rows.sumMetric("sessions", period.days)
                 val oldSessions = rows.sumMetric("sessions", period.days, previous = true)
-                Text(tr("Active installations: ", "Aktive Installationen: ") + figure(active) + delta(ratio(active, previous)))
-                Text(tr("Sessions: ", "Sitzungen: ") + figure(sessions) + delta(ratio(sessions, oldSessions)))
+                Fact(tr("Active installations", "Aktive Installationen"), figure(active), changed(ratio(active, previous)))
+                Fact(tr("Sessions", "Sitzungen"), figure(sessions), changed(ratio(sessions, oldSessions)))
                 if (rows.any { it.optBoolean("partial") }) {
                     Sub(tr("Only part of this period is available.", "Dieser Zeitraum ist nur teilweise verfügbar."))
                 }
@@ -93,9 +104,9 @@ import java.time.LocalDate
             }
             if (period.app.isEmpty()) {
                 for ((id, overview) in configured) Panel({ select(id) }) {
-                    Heading((apps[id] ?: overview.str("appName")) + "  ›")
-                    Text(tr("Active installations: ", "Aktive Installationen: ") + figure(active(overview, period.days)))
-                    Sub(tr("Sessions: ", "Sitzungen: ") + figure(overview.obj("current").optDouble("sessions")))
+                    Heading(apps[id] ?: overview.str("appName"))
+                    Fact(tr("Active installations", "Aktive Installationen"), figure(active(overview, period.days)))
+                    Fact(tr("Sessions", "Sitzungen"), figure(overview.obj("current").optDouble("sessions")))
                 }
             } else UsageDetails(period)
         }
@@ -114,7 +125,7 @@ import java.time.LocalDate
             val units = if (installations.isFinite()) tr("installations", "Installationen") else tr("events", "Ereignisse")
             val value = if (installations.isFinite()) installations else row.optDouble("events")
             val title = row.str("version").ifBlank { tr("Unknown", "Unbekannt") }
-            Text("$title · ${share(row.optDouble("share"))} · ${figure(value)} $units")
+            Fact(title, "${figure(value)} $units", share(row.optDouble("share")))
         }
     } else if (versions.value != null) Sub(tr("No versions reported.", "Keine Versionen gemeldet."))
 
@@ -124,7 +135,7 @@ import java.time.LocalDate
     if (errorRows.isNotEmpty()) Panel {
         for (row in errorRows) {
             val title = row.str("errorType").ifBlank { tr("Unknown error", "Unbekannter Fehler") }
-            Text("$title · ${figure(row.optDouble("count"))}")
+            Fact(title, figure(row.optDouble("count")))
             Sub(row.str("message"))
             Sub(row.strings("versions").joinToString(", "))
         }

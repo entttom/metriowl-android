@@ -134,7 +134,7 @@ internal fun Call.usesNewParams() = args.any { (key, value) -> key in newParams 
 internal fun Call.withoutLimit() = copy(args = args - "top_limit")
 
 fun metricLabel(metric: String) = when (metric) {
-    "earnings" -> tr("Earnings", "Erlöse")
+    "earnings" -> tr("Earnings", "Einnahmen")
     "refunds" -> tr("Refunds", "Rückerstattungen")
     "mrr" -> "MRR"
     "units_sold" -> tr("Units sold", "Verkaufte Einheiten")

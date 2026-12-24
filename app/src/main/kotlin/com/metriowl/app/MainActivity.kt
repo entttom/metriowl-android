@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.metriowl.core.*
 import com.metriowl.designsystem.*
@@ -38,7 +39,6 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -48,7 +48,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
@@ -173,6 +179,9 @@ class MainActivity : ComponentActivity() {
                     if (!ready) return@Surface
                     SideEffect { contentComposed = true }
                     val rings = remember { LaunchRings() }
+                    // Decided once per start: turning the switch off or on takes effect at the next one.
+                    val wanted = remember { api.launchAnimation.value }
+                    val intro = coldStart && !direct && wanted
                     CompositionLocalProvider(Api provides api, Bar provides bar, Online provides online, RingPositions provides rings) {
                         val account = current
                         if (account == null) {
@@ -185,7 +194,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            if (coldStart && !direct) { OwlIntro(); SideEffect { introComposed = true } }
+                            if (intro) { OwlIntro(); SideEffect { introComposed = true } }
                         } else if (lock >= 0 && !unlocked) {
                             LaunchedEffect(account.key) { unlock() }
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -201,10 +210,10 @@ class MainActivity : ComponentActivity() {
                             }
                             val rev by api.revision.collectAsState()
                             CompositionLocalProvider(Session provides account, Refresh provides rev,
-                                FirstLaunch provides (coldStart && !direct)) {
+                                FirstLaunch provides intro) {
                                 Shell(incoming, { incoming = "" }, { api.scope.launch { api.logout() } })
                                 PushPermission(account)
-                                if (coldStart && !direct) { OwlIntro(); SideEffect { introComposed = true } }
+                                if (intro) { OwlIntro(); SideEffect { introComposed = true } }
                             }
                         }
                     }
@@ -341,10 +350,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    Page("MetriOwl") {
+    Page("MetriOwl", 480.dp, header = { Spacer(Modifier.height(24.dp)); Owl(88.dp) }) {
         if (expired) Text(tr("This device was signed out.", "Dieses Gerät wurde abgemeldet."))
         Heading(tr("Connect a workspace", "Arbeitsbereich verbinden"))
         Text(tr("Enter the web address of your MetriOwl instance.", "Gib die Webadresse deiner MetriOwl-Instanz ein."))
+        val ready = address.isNotBlank() && !checking
         OutlinedTextField(address, {
             request++
             validation?.cancel()
@@ -352,20 +362,21 @@ class MainActivity : ComponentActivity() {
             failure = null
             address = it
             meta = null
-        }, Modifier.fillMaxWidth(), singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp), isError = failure != null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
+            keyboardActions = KeyboardActions(onGo = { if (ready && meta == null) verify(address) }),
             label = { Text(tr("Instance address", "Adresse der Instanz")) }, placeholder = { Text("https://") })
         if (meta == null) {
             if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
             failure?.let { Text(it.label(), color = MaterialTheme.colorScheme.error) }
-            Button({ verify(address) }, enabled = address.isNotBlank() && !checking) {
+            Button({ verify(address) }, Modifier.fillMaxWidth(), enabled = ready) {
                 Text(if (failure == null) tr("Check address", "Adresse prüfen") else tr("Retry", "Erneut versuchen"))
             }
-            OutlinedButton({ verify(DEMO) }, enabled = !checking) { Text(tr("Try the demo", "Demo ausprobieren")) }
+            OutlinedButton({ verify(DEMO) }, Modifier.fillMaxWidth(), enabled = !checking) { Text(tr("Try the demo", "Demo ausprobieren")) }
         } else Panel {
             Heading(meta!!.str("name").ifBlank { "MetriOwl" })
             Text(site)
-            if (site == DEMO || meta!!.optBoolean("demo")) Text(tr("The demo sends no notifications.", "Die Demo sendet keine Mitteilungen."))
+            if (site == DEMO || meta!!.optBoolean("demo")) Sub(tr("The demo sends no notifications.", "Die Demo sendet keine Mitteilungen."))
             Button({ run {
                 val url = api.begin(site, meta!!)
                 val uri = url.toUri()
@@ -376,7 +387,7 @@ class MainActivity : ComponentActivity() {
                     api.cancelLogin(uri.getQueryParameter("state").orEmpty())
                     throw Failure(-5)
                 }
-            } }) { Text(tr("Confirm and sign in", "Bestätigen und anmelden")) }
+            } }, Modifier.fillMaxWidth()) { Text(tr("Confirm and sign in", "Bestätigen und anmelden")) }
         }
     }
 }
@@ -385,8 +396,8 @@ private data class Tab(val id: String, val label: String, val icon: ImageVector)
 private fun tabs(a: Account) = buildList {
     add(Tab("today", tr("Today", "Heute"), Icons.Default.Home))
     if (a.can("reviews:read")) add(Tab("reviews", "Reviews", Icons.Default.Star))
-    if (a.support) add(Tab("support", "Support", Icons.Default.Email))
-    add(Tab("numbers", tr("Numbers","Zahlen"), Icons.AutoMirrored.Filled.List))
+    if (a.support) add(Tab("support", "Support", OwlIcons.Chat))
+    add(Tab("numbers", tr("Numbers","Zahlen"), OwlIcons.Chart))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -409,6 +420,7 @@ private fun tabs(a: Account) = buildList {
     }
     val stack = stacks[tabId] ?: stacks.getValue("today")
     val current = stack.last()
+    val filters = rememberInboxFilters()
     val focus = remember { FocusRequester() }
     val keyboard = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -489,38 +501,67 @@ private fun tabs(a: Account) = buildList {
         val wide = maxWidth >= 760.dp
         val expanded = maxWidth >= 1190.dp && LocalDensity.current.fontScale <= 1.4f
         Scaffold(snackbarHost = { SnackbarHost(bar) }, topBar = {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 if (stack.size > 1) IconButton({ stack.removeAt(stack.lastIndex) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back", "Zurück")) }
-                OutlinedTextField(query, { query = it }, Modifier.weight(1f).focusRequester(focus), singleLine = true,
-                    placeholder = { Text(tr("Search","Suche")) }, leadingIcon = { Icon(Icons.Default.Search, null) })
-                if (a.can("notifications:read")) IconButton({ go("inbox") }) {
-                    BadgedBox(badge = { Count(unread) }) { Icon(Icons.Default.Notifications, tr("Notifications","Mitteilungen")) }
+                Box(Modifier.weight(1f)) {
+                    TextField(query, { query = it }, Modifier.widthIn(max = 560.dp).fillMaxWidth().focusRequester(focus), singleLine = true,
+                        shape = CircleShape, placeholder = { Text(tr("Search","Suche")) }, leadingIcon = { Icon(Icons.Default.Search, null) },
+                        trailingIcon = if (query.isEmpty()) null else ({
+                            IconButton({ query = "" }) { Icon(Icons.Default.Close, tr("Clear search", "Suche leeren")) }
+                        }),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent))
+                }
+                if (a.can("notifications:read")) Box {
+                    val label = tr("Notifications","Mitteilungen") + if (unread > 0) ", $unread " + tr("unread", "ungelesen") else ""
+                    IconButton({ go("inbox") }) { Icon(Icons.Default.Notifications, label) }
+                    // Outside the button, whose round shape would cut the number off.
+                    Box(Modifier.align(Alignment.TopEnd).offset((-4).dp, 5.dp).clearAndSetSemantics {}) { BarScale { Count(unread) } }
                 }
                 IconButton({ go("account") }) { Icon(Icons.Default.AccountCircle, tr("Account", "Konto")) }
             }
         }, bottomBar = {
-            if (!wide) NavigationBar {
+            if (!wide) BarScale { NavigationBar {
                 choices.forEach { tab -> NavigationBarItem(selected == tab.id, { go(tab.id) },
                     icon = { BadgedBox(badge = { Count(counts[tab.id] ?: 0) }) { Icon(tab.icon, null) } },
-                    label = { Text(tab.label) }) }
-            }
+                    label = { Text(tab.label, maxLines = 1) }) }
+            } }
         }) { padding ->
-            Row(Modifier.padding(padding).imePadding()) {
-                if (wide) NavigationRail {
+            // Without consuming the bar's height the keyboard would leave a gap as tall as the bar below the reply field.
+            Row(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
+                if (wide) BarScale { NavigationRail {
                     choices.forEach { tab -> NavigationRailItem(selected == tab.id, { go(tab.id) },
                         icon = { BadgedBox(badge = { Count(counts[tab.id] ?: 0) }) { Icon(tab.icon, null) } },
-                        label = { Text(tab.label) }) }
-                }
+                        label = { Text(tab.label, maxLines = 1) }) }
+                } }
                 CompositionLocalProvider(Navigate provides go, Search provides query, LocalShortcuts provides shortcuts) {
                     PullToRefreshBox(refreshing, ::refresh, Modifier.weight(1f)) {
                         if (query.isNotBlank()) Results()
                         else stateHolder.SaveableStateProvider(tabId) {
-                            NavDisplay(backStack = stack, onBack = { if (stack.size > 1) stack.removeAt(stack.lastIndex) },
-                                entryProvider = { route -> NavEntry(route) {
-                                    key(if (it.startsWith("today/")) pickedAppVersion else 0) {
-                                        PageFor(it, wide, expanded, logout)
+                            val listed = wide && tabId in setOf("reviews", "support")
+                            Row {
+                                if (listed) {
+                                    // One list for all details: choosing an entry must not scroll it back to the top.
+                                    val list = stack.last { it.substringBefore('/') == tabId }
+                                    Box(Modifier.weight(.9f)) {
+                                        CompositionLocalProvider(Selection provides current.split('/').getOrElse(1) { "" }) {
+                                            key(list) { ListFor(list, filters) }
+                                        }
                                     }
-                                } })
+                                    VerticalDivider()
+                                }
+                                Box(Modifier.weight(if (expanded) 1.95f else 1.1f)) {
+                                    NavDisplay(backStack = stack, onBack = { if (stack.size > 1) stack.removeAt(stack.lastIndex) },
+                                        entryProvider = { route -> NavEntry(route) {
+                                            key(if (it.startsWith("today/")) pickedAppVersion else 0) {
+                                                PageFor(it, listed, expanded, filters, logout)
+                                            }
+                                        } })
+                                }
+                            }
                         }
                     }
                 }
@@ -529,9 +570,22 @@ private fun tabs(a: Account) = buildList {
     }
 }
 
-@Composable private fun Count(value: Int) { if (value > 0) Badge { Text(value.toString()) } }
+/** The bars have a fixed width per entry, so their text grows only to a point; everything else follows the system fully. */
+@Composable private fun BarScale(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f)), content = content)
+}
 
-@Composable private fun PageFor(route: String, wide: Boolean, expanded: Boolean, logout: () -> Unit) {
+@Composable private fun Count(value: Int) { if (value > 0) Badge { Text(if (value > 99) "99+" else value.toString()) } }
+
+@Composable private fun ListFor(route: String, filters: InboxFilters) {
+    val parts = route.split('/')
+    val id = parts.getOrNull(1).orEmpty()
+    val extra = parts.getOrNull(2).orEmpty()
+    if (parts.first() == "reviews") Queue(id, extra) else Inbox(id, extra, filters)
+}
+
+@Composable private fun PageFor(route: String, listed: Boolean, expanded: Boolean, filters: InboxFilters, logout: () -> Unit) {
     val a = Session.current
     val parts = route.split('/')
     val id = parts.getOrNull(1).orEmpty()
@@ -540,17 +594,17 @@ private fun tabs(a: Account) = buildList {
     val hasDetail = id.isNotBlank() && (kind == "review" && a.can("reviews:read") || kind == "chat" && a.support)
     val sidePane = expanded && hasDetail
     Row(Modifier.fillMaxSize()) {
-        if (wide && hasDetail) {
-            Box(Modifier.weight(0.9f)) { if (kind == "review") Queue("") else Inbox("") }
-            VerticalDivider()
-        }
         Box(Modifier.weight(1.1f)) {
             when {
                 kind == "today" -> Today(id)
-                kind == "reviews" && a.can("reviews:read") -> Queue(id, extra)
+                kind == "reviews" && a.can("reviews:read") -> {
+                    if (listed) Hint(tr("Choose a review.", "Review wählen.")) else ListFor(route, filters)
+                }
                 kind == "review" && a.can("reviews:read") && id.isNotBlank() -> Review(id, extra, sidePane)
                 kind == "approvals" && a.can("reviews:publish") -> Approvals(id)
-                kind == "support" && a.support -> Inbox(id, extra)
+                kind == "support" && a.support -> {
+                    if (listed) Hint(tr("Choose a conversation.", "Konversation wählen.")) else ListFor(route, filters)
+                }
                 kind == "chat" && a.support && id.isNotBlank() -> Chat(id, sidePane)
                 kind == "numbers" -> Numbers(id, extra)
                 kind == "account" -> AccountScreen(logout, Vendor.available)
@@ -568,3 +622,5 @@ private fun tabs(a: Account) = buildList {
         }
     }
 }
+
+@Composable private fun Hint(text: String) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Empty(text) }
