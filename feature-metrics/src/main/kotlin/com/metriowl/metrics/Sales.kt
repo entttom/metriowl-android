@@ -28,6 +28,7 @@ import org.json.JSONObject
     Panel {
         val available = data.obj("availability")
         val through = day(available.str("dataThrough"))
+        DayOf(data, period)
         if (through.isNotBlank()) Text(tr("Data through $through", "Daten bis $through"))
         val note = available.obj("note").str(language)
         val warning = when (available.str("status")) {
@@ -51,13 +52,13 @@ import org.json.JSONObject
         val current = data.obj("kpis").obj("current")
         val changes = data.obj("kpis").obj("delta")
         for ((key, title) in measures) {
-            val value = metric(current, key, code)
+            val value = dayMetric(current, key, code, period)
             if (!value.isFinite()) continue
             val money = key == "revenue" || key == "proceeds"
             val change = if (money && code != null) changes.obj(key).obj(code) else changes.obj(key)
             Fact(title, quantity(value, if (money) code else null), changed(change.optDouble("pct")))
         }
-        if (code != null && !metric(current, "revenue", code).isFinite() && !metric(current, "proceeds", code).isFinite()) {
+        if (code != null && listOf("revenue", "proceeds").none { dayMetric(current, it, code, period).isFinite() }) {
             Sub(tr("No reported amounts in $code. Currencies aren't combined.", "Keine gemeldeten Beträge in $code. Währungen werden nicht addiert."))
         }
         // Never convert or combine currencies here. Show raw amounts in the selected web currency.
@@ -102,6 +103,12 @@ import org.json.JSONObject
             }
         }
     }
+}
+
+/** The date of "Last day" as this answer names it. */
+@Composable internal fun DayOf(data: JSONObject, period: Period, field: String = "day") {
+    val date = reportDay(data, period, field)
+    if (date.isNotEmpty()) Sub(tr("Figures of $date", "Zahlen vom $date"))
 }
 
 private fun quantity(value: Double, currency: String?) = when {
@@ -150,6 +157,6 @@ private fun quantity(value: Double, currency: String?) = when {
         Fact(tr("Subscribers", "Abonnenten"), figure(count), day(states.str("asOf")))
         Fact(tr("New", "Neu"), figure(subscribed))
         Fact(tr("Cancelled", "Gekündigt"), figure(cancelled))
-        Trend(points)
+        if (period.days > 1) Trend(points)
     }
 }

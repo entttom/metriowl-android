@@ -61,9 +61,10 @@ abstract class ReportNavigationScenario {
         await(hasText(" · 17", substring = true)).assertExists()
         ui.onNodeWithText(tr("Show all values", "Alle Werte anzeigen")).performScrollTo().performClick()
         await(hasText(" · 31", substring = true) and hasClickAction()).assertExists()
-        ui.onNodeWithText(tr("Days: 30", "Tage: 30"), substring = true).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
-        await(hasText("7")).performClick()
-        await(hasText(tr("Days: 7", "Tage: 7"), substring = true)).assertExists()
+        ui.onNodeWithText(tr("Period: 30 days", "Zeitraum: 30 Tage"), substring = true).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        ui.onNodeWithText(tr("Last day", "Letzter Tag")).assertDoesNotExist()
+        await(hasText(tr("7 days", "7 Tage"))).performClick()
+        await(hasText(tr("Period: 7 days", "Zeitraum: 7 Tage"), substring = true)).assertExists()
         await(hasText(tr("Connect to load this selection for the first time.", "Für diese Auswahl sind noch keine Daten offline verfügbar.")))
         ui.onNodeWithContentDescription(tr("Chart:", "Diagramm:"), substring = true).assertDoesNotExist()
     }

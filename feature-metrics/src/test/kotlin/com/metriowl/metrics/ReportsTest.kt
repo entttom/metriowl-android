@@ -56,6 +56,37 @@ class ReportsTest {
         assertEquals("reviews/one/1", Period("one", 30).reviewRoute(1))
     }
 
+    @Test fun lastDayIsOnlyOfferedByServersThatKnowIt() {
+        assertEquals(listOf(7, 30, 90), periods(reader))
+        val current = reader.copy(meta = json("capabilities" to JSONArray(listOf("last-day"))))
+        assertEquals(listOf(1, 7, 30, 90), periods(current))
+    }
+
+    @Test fun lastDayAsksForOneDayAndChartsTheDaysUpToIt() {
+        val p = Period("one", 1)
+        assertTrue(Call(Op.sales_overview_get, args = p.sales).path.contains("period=1&") ||
+            Call(Op.sales_overview_get, args = p.sales).path.endsWith("period=1"))
+        assertTrue(Call(Op.usage_app_overview_get, "one", p.usage).path.contains("range=last_day"))
+        assertEquals(14, p.trendDays)
+
+        overview.obj("metrics").list("buckets")[1].put("count", 1).put("ratingSum", 5)
+        assertEquals(2, ratingsReport(overview, p, true).points.size)
+
+        sales.put("day", "2026-07-14").put("trend", sales.getJSONArray("series"))
+        sales.put("series", JSONArray(listOf(sales.getJSONArray("trend").getJSONObject(2))))
+        assertEquals(listOf(0.0, 4.0), salesPoints(sales, "unitsSold", null).map { it.second })
+        assertEquals(day("2026-07-14"), reportDay(sales, p))
+        assertEquals("", reportDay(sales, Period("one", 7)))
+    }
+
+    @Test fun deliveredDayWithoutSalesIsZeroButUnknownStaysUnknown() {
+        val nothing = json("unitsSold" to 0, "revenue" to json())
+        assertEquals(0.0, dayMetric(nothing, "revenue", "EUR", Period("", 1)), 0.0)
+        assertTrue(dayMetric(nothing, "revenue", "EUR", Period("", 30)).isNaN())
+        assertTrue(dayMetric(nothing, "revenue", null, Period("", 1)).isNaN())
+        assertTrue(dayMetric(json(), "revenue", "EUR", Period("", 1)).isNaN())
+    }
+
     @Test fun appScopedOverviewUsesTheServerFilterAndDoesNotDivideByZero() {
         val result = ratingsReport(overview, Period("one", 7), true)
         assertEquals(4.0, result.average, 0.001)

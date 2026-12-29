@@ -23,6 +23,7 @@ import java.time.LocalDate
     ReportStatus(overview)
     if (overview.value != null) Panel {
         val report = ratingsReport(overview.data, period, filter)
+        DayOf(overview.data, period)
         if (report.average.isFinite()) {
             Fact(tr("Average", "Durchschnitt"), figure(report.average, 2) + " ★", changed(report.change, asRatio = false))
             Fact(tr("New reviews", "Neue Reviews"), figure(report.count), changed(report.countChange))
@@ -34,6 +35,7 @@ import java.time.LocalDate
             Trend(report.points)
         } else {
             Sub(tr("No ratings for this period. Try a longer period.", "Keine Bewertungen. Wähle einen längeren Zeitraum."))
+            if (period.days == 1) Trend(report.points)
         }
         if (report.versions.isNotEmpty()) {
             var show by rememberSaveable { mutableStateOf(false) }
@@ -83,6 +85,7 @@ import java.time.LocalDate
         } else {
             val rows = configured.values.toList()
             Panel {
+                DayOf(rows.first(), period, "to")
                 val active = rows.sumMetric("activeInstallations", period.days)
                 val previous = rows.sumMetric("activeInstallations", period.days, previous = true)
                 val sessions = rows.sumMetric("sessions", period.days)

@@ -12,7 +12,9 @@ import org.json.JSONObject
 @Composable fun Numbers(initial: String, section: String) {
     val a = Session.current
     var app by rememberSaveable(initial) { mutableStateOf(initial) }
-    var days by rememberSaveable { mutableIntStateOf(30) }
+    var chosen by rememberSaveable { mutableIntStateOf(30) }
+    val offered = periods(a)
+    val days = if (chosen in offered) chosen else offered.first()
     val catalog = appCatalog()
     val choices = mapOf("" to tr("All apps", "Alle Apps")) +
         catalog.rows.filter { it.str("id").isNotBlank() }.associate { it.str("id") to it.str("name") }
@@ -23,15 +25,17 @@ import org.json.JSONObject
     Page(tr("Numbers", "Zahlen")) {
         Actions {
             Choice("App", app, choices) { app = it }
-            Choice(tr("Days", "Tage"), days.toString(), listOf("7", "30", "90").associateWith { it }) {
-                days = it.toInt()
+            Choice(tr("Period", "Zeitraum"), days.toString(), offered.associate { it.toString() to periodName(it) }) {
+                chosen = it.toInt()
             }
         }
         if (!online) {
             Sub(tr("Offline · only cached reports are available.", "Offline · nur gespeicherte Berichte sind verfügbar."))
         } else if (catalog.error != null || catalog.busy) Status(catalog)
         if (lost) return@Page
-        Sub(tr("Changes compare with the previous $days days.", "Vergleich mit den $days Tagen davor."))
+        Sub(if (days == 1) tr("The last day the stores have delivered, compared with the day before.",
+                "Der letzte Tag, für den die Stores geliefert haben, verglichen mit dem Tag davor.")
+            else tr("Changes compare with the previous $days days.", "Vergleich mit den $days Tagen davor."))
         // In-flight requests, selected chart points and pagination are all scoped to this selection.
         key(a, period) {
             val sales = a.can("sales:read")
@@ -148,10 +152,10 @@ internal data class ReportRows(val rows: List<JSONObject>, val at: Long, val wri
             Paged(period.anomalies(sales)) { result ->
                 val rows = result.rows.filter { showAnomaly(it, sales, a.finance, period.app) }.distinctBy { it.str("id") }
                 if (rows.isEmpty()) Sub(tr("No open notices loaded.", "Keine offenen Hinweise geladen."))
-                val trend = noticeTrend(rows, sales, period.days, result.at)
+                val trend = noticeTrend(rows, sales, period.trendDays, result.at)
                 if (trend != null) Panel {
-                    Text(tr("Detected in ${period.days} days: ${trend.count} · previous: ${trend.previous}",
-                        "Erkannt in ${period.days} Tagen: ${trend.count} · zuvor: ${trend.previous}"))
+                    Text(tr("Detected in ${period.trendDays} days: ${trend.count} · previous: ${trend.previous}",
+                        "Erkannt in ${period.trendDays} Tagen: ${trend.count} · zuvor: ${trend.previous}"))
                     Sub(tr("Loaded open notices by detection date (UTC)", "Geladene offene Hinweise nach Erkennungsdatum (UTC)"))
                     Trend(trend.points)
                 }

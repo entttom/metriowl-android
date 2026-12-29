@@ -41,9 +41,16 @@ internal fun changed(change: Double, asRatio: Boolean = true): String {
 internal fun ratio(current: Double, previous: Double) =
     if (previous > 0) (current - previous) / previous else Double.NaN
 
+/** One day is the last one every store has delivered; only servers with `last-day` can answer it. */
+internal fun periods(a: Account) = (if (a.has("last-day")) listOf(1) else emptyList()) + listOf(7, 30, 90)
+
+internal fun periodName(days: Int) = if (days == 1) tr("Last day", "Letzter Tag") else tr("$days days", "$days Tage")
+
 internal data class Period(val app: String, val days: Int) {
     val sales = mapOf("period" to days.toString(), "apps" to app, "granularity" to "day", "compare" to "previous_period")
-    val usage = mapOf("range" to "${days}d")
+    val usage = mapOf("range" to if (days == 1) "last_day" else "${days}d")
+    /** A single day has no trend of its own: the charts then show the 14 days up to it. */
+    val trendDays = if (days == 1) 14 else days
     val ratings = mapOf("period" to days.toString())
     fun overview(filter: Boolean) = Call(Op.insights_overview_get,
         args = ratings + ("locale" to language) + if (filter && app.isNotEmpty()) mapOf("app_id" to app) else emptyMap())
@@ -80,7 +87,7 @@ internal fun ratingsReport(data: JSONObject, period: Period, supportsFilter: Boo
     // The endpoint includes extra comparison buckets. Limit labels to the selected period.
     val bucketDays = data.optInt("bucketDays", 1).coerceAtLeast(1)
     val points = data.list("buckets").zip(metrics.list("buckets"))
-        .takeLast((period.days + bucketDays - 1) / bucketDays)
+        .takeLast((period.trendDays + bucketDays - 1) / bucketDays)
         .mapNotNull { (bucket, values) ->
             val total = values.optDouble("count")
             val label = day(bucket.str("to"))
@@ -108,6 +115,17 @@ internal fun hasSource(data: JSONObject): Boolean {
 internal fun salesCurrency(account: Account, data: JSONObject, choice: String): String? =
     choice.takeIf { account.can("sales:read") && account.finance && data.optBoolean("financial") && it.matches(Regex("[A-Z]{3}")) }
 
+/** Which day "Last day" is; blank for the longer periods. */
+internal fun reportDay(data: JSONObject, period: Period, field: String = "day"): String =
+    if (period.days == 1) data.str(field).let { if (it.isBlank()) "" else day(it) } else ""
+
+/** A delivered day without any sale has an empty amount: that is zero, not unknown. */
+internal fun dayMetric(data: JSONObject, key: String, currency: String?, period: Period): Double {
+    val sold = metric(data, key, currency)
+    val none = period.days == 1 && currency != null && data.optJSONObject(key)?.length() == 0
+    return if (none) 0.0 else sold
+}
+
 internal fun metric(data: JSONObject, key: String, currency: String?): Double = when (key) {
     "proceeds", "revenue" -> if (currency == null) Double.NaN else data.obj(key).optDouble(currency)
     "downloads", "installs", "unitsSold" -> data.optDouble(key)
@@ -118,7 +136,7 @@ internal fun salesPoints(data: JSONObject, key: String, currency: String?): List
     val availability = data.obj("availability")
     val through = availability.str("dataThrough")
     val missing = availability.strings("missingDays")
-    return data.list("series").mapNotNull { row ->
+    return data.list(if (data.has("trend")) "trend" else "series").mapNotNull { row ->
         val date = row.str("date")
         val value = metric(row, key, currency)
         if (!value.isFinite() || date.isBlank() || date in missing || (through.isNotBlank() && date > through)) null
